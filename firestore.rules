@@ -24,6 +24,27 @@ service cloud.firestore {
         && (d.get('demande', '') != 'deconnecter' || !('tokenEnc' in d));
     }
 
+    // Élément de la file d'envoi : champs connus, status pending, Page de l'utilisateur.
+    function fileOk(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['pageId', 'type', 'message', 'photoUrl', 'scheduledAt', 'status', 'creeLe'])
+        && d.keys().hasAll(['pageId', 'type', 'status', 'creeLe'])
+        && d.status == 'pending'
+        && d.creeLe == request.time
+        && d.type in ['post', 'photo']
+        && d.pageId is string
+        && d.pageId.matches('^[0-9]{3,30}$')
+        && exists(/databases/$(database)/documents/users/$(uid)/pages/$(d.pageId))
+        && d.get('message', '') is string
+        && d.get('message', '').size() <= 5000
+        && (d.type == 'photo' || d.get('message', '').size() > 0)
+        && d.get('photoUrl', '') is string
+        && d.get('photoUrl', '').size() <= 1000
+        && (d.type == 'post' ? !('photoUrl' in d) : d.get('photoUrl', '').matches('^https://.{4,}$'))
+        && d.get('scheduledAt', '') is string
+        && d.get('scheduledAt', '').size() <= 40;
+    }
+
     match /users/{uid} {
       allow read, delete: if isOwner(uid);
 
@@ -97,9 +118,17 @@ service cloud.firestore {
           && request.resource.data.get('reponduLe', request.time) == request.time;
       }
 
-      // File d'actions pour le bot : création et suppression seulement.
+      // Publications récentes de la Page : écrites par le bot, lecture seule.
+      match /posts/{id} {
+        allow read, delete: if isOwner(uid);
+      }
+
+      // File d'actions pour le bot : le client crée (status pending) ou supprime.
       match /file/{id} {
-        allow read, create, delete: if isOwner(uid);
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && id.matches('^[A-Za-z0-9_-]{1,100}$')
+          && fileOk(uid);
       }
     }
 

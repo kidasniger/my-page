@@ -148,12 +148,55 @@ test('questions : reponse et etat seulement', async () => {
   await assertFails(setDoc(doc(alice(), 'users/alice/questions/q2'), { texte: 'x' }));
 });
 
-test('file : création et suppression seulement', async () => {
+async function seedPage() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/alice/pages/123456'), { nom: 'A', status: 'active' });
+  });
+}
+
+const demande = (extra = {}) => ({
+  pageId: '123456',
+  type: 'post',
+  message: 'Bonjour',
+  status: 'pending',
+  creeLe: serverTimestamp(),
+  ...extra,
+});
+
+test('phase 6 : file, création contrôlée et suppression libre', async () => {
   await seed();
-  await assertSucceeds(setDoc(doc(alice(), 'users/alice/file/f2'), { action: 'publier' }));
-  await assertFails(updateDoc(doc(alice(), 'users/alice/file/f1'), { action: 'autre' }));
-  await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/file/f1')));
-  await assertFails(setDoc(doc(bob(), 'users/alice/file/f3'), { action: 'x' }));
+  await seedPage();
+  const f = (id) => doc(alice(), `users/alice/file/${id}`);
+  await assertSucceeds(setDoc(f('f2'), demande()));
+  await assertSucceeds(setDoc(f('f3'), demande({ scheduledAt: '2026-12-01T10:00:00Z' })));
+  await assertSucceeds(
+    setDoc(f('f4'), demande({ type: 'photo', photoUrl: 'https://exemple.com/a.jpg', message: '' })),
+  );
+  await assertFails(setDoc(f('f5'), demande({ status: 'published' })));
+  await assertFails(setDoc(f('f6'), demande({ creeLe: new Date(2000, 0, 1) })));
+  await assertFails(setDoc(f('f7'), demande({ pageId: '999999' })));
+  await assertFails(setDoc(f('f8'), demande({ type: 'autre' })));
+  await assertFails(setDoc(f('f9'), demande({ message: '' })));
+  await assertFails(setDoc(f('f10'), demande({ message: 'x'.repeat(5001) })));
+  await assertFails(setDoc(f('f11'), demande({ type: 'photo', photoUrl: 'http://x.com/a.jpg' })));
+  await assertFails(setDoc(f('f12'), demande({ photoUrl: 'https://exemple.com/a.jpg' })));
+  await assertFails(setDoc(f('f13'), demande({ admin: true })));
+  await assertFails(setDoc(f('a.b'), demande()));
+  await assertFails(updateDoc(f('f1'), { status: 'published' }));
+  await assertFails(setDoc(doc(bob(), 'users/alice/file/f14'), demande()));
+  await assertSucceeds(deleteDoc(f('f1')));
+});
+
+test('phase 6 : posts en lecture seule', async () => {
+  await seed();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/alice/posts/p1'), { texte: 't', reactions: 3 });
+  });
+  await assertSucceeds(getDoc(doc(alice(), 'users/alice/posts/p1')));
+  await assertFails(getDoc(doc(bob(), 'users/alice/posts/p1')));
+  await assertFails(setDoc(doc(alice(), 'users/alice/posts/p2'), { texte: 'x' }));
+  await assertFails(updateDoc(doc(alice(), 'users/alice/posts/p1'), { reactions: 99 }));
+  await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/posts/p1')));
 });
 
 test('tout le reste est refusé', async () => {
