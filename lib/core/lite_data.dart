@@ -304,6 +304,14 @@ class LiteData {
   static Stream<LiteSnap<InboxItem>> watchInbox(String pageId) => _flux(
       'inbox', 'ts', kPage, pageId, InboxItem.fromMap, (x) => x.pageId);
 
+  /// Un élément de la boîte, en direct (null : supprimé ou introuvable).
+  static Stream<InboxItem?> watchInboxItem(String id) {
+    final u = _user();
+    if (u == null) return Stream<InboxItem?>.error(_pasConnecte);
+    return u.collection('inbox').doc(id).snapshots().map((s) =>
+        s.exists ? InboxItem.fromMap(s.id, s.data() ?? const {}) : null);
+  }
+
   /// Page suivante de la boîte, après le curseur [apres] (pas d'écoute en direct).
   static Future<LiteSnap<InboxItem>> plusInbox(String pageId,
       DocumentSnapshot<Map<String, dynamic>> apres) async {
