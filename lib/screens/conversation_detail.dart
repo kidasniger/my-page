@@ -116,12 +116,12 @@ class ConversationView extends StatelessWidget {
               style: T.body(c),
             ),
           ),
-        if (x != null) ..._detail(c, x),
+        if (x != null) ..._detail(context, c, x),
       ],
     );
   }
 
-  List<Widget> _detail(Palette c, InboxItem x) {
+  List<Widget> _detail(BuildContext context, Palette c, InboxItem x) {
     final nom = x.nomAffiche;
     final ts = x.ts;
     final initiale = String.fromCharCodes(nom.runes.take(1)).toUpperCase();
