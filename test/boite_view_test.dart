@@ -32,6 +32,7 @@ Future<void> _monte(WidgetTester t, Widget w) async {
   t.view.physicalSize = const Size(800, 4000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
+  await t.pumpWidget(const SizedBox.shrink());
   await t.pumpWidget(MaterialApp(home: Scaffold(body: w)));
   await t.pump();
 }
