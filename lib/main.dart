@@ -11,6 +11,7 @@ import 'core/fx.dart';
 import 'core/native.dart';
 import 'core/notifs.dart';
 import 'core/notification_center.dart';
+import 'core/page_link.dart';
 import 'core/palette.dart';
 import 'core/store.dart';
 import 'core/updater.dart';
@@ -29,7 +30,6 @@ import 'screens/notifications.dart';
 import 'screens/reports.dart';
 import 'screens/settings.dart';
 import 'screens/stats.dart';
-import 'screens/welcome.dart';
 import 'ui/common.dart';
 import 'ui/pictos.dart';
 import 'ui/shell.dart';
@@ -529,12 +529,11 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
-  Timer? _liveRefreshTimer;
-  bool _foreground = true;
+  StreamSubscription<LinkedPage?>? _sPage;
   // onglets de la maquette : 0 Accueil, 1 Boîte, 3 Bot, 4 Stats (2 = bouton +)
   int _tab = 0;
   int _gen = 0; // incrémente au bouton rafraîchir
-  String _pageName = 'KI DAS';
+  String _pageName = 'Ma Page';
   String _pageUser = '';
 
   /// State de l'Assistant IA : le bouton d'actualisation de son en-tête
@@ -549,63 +548,39 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadPage();
+    _suivrePage();
     NotificationCenter.load();
-    // Synchronisation active : santé du bot + rechargement de l'écran ouvert.
-    _liveRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (_foreground && mounted && Api.tok.isNotEmpty) _refresh();
-    });
-    // la lecture du nom réel échoue si le jeton n'est pas encore sorti du
-    // coffre : on relit dès que la configuration est prête (Bus.cfgReady)
-    Bus.cfgReady.addListener(_loadPage);
   }
 
   @override
   void dispose() {
-    _liveRefreshTimer?.cancel();
+    _sPage?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    Bus.cfgReady.removeListener(_loadPage);
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _foreground = true;
-      if (mounted && Api.tok.isNotEmpty) _refresh();
-    } else if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      _foreground = false;
-    }
-  }
 
-  /// Nom réel de la Page (données du bot) pour l'en-tête d'identité.
-  Future<void> _loadPage() async {
-    Map<String, dynamic>? pg;
+
+  /// Nom de la Page liée (Firestore) pour l'en-tête d'identité.
+  void _suivrePage() {
     try {
-      final st = await Api.readObj('inbox/statistiques.json');
-      final cm = await Api.readObj('inbox/commentaires.json');
-      for (final o in [cm?['page'], st?['page']]) {
-        if (o is Map<String, dynamic> && o.os('name').isNotEmpty) {
-          pg = o;
-          break;
-        }
-      }
+      _sPage = PageLink.watch().listen(
+        (p) {
+          if (!mounted) return;
+          final nom = (p?.nom ?? '').trim();
+          setState(() {
+            _pageName = nom.isEmpty ? 'Ma Page' : nom;
+            _pageUser = '';
+          });
+        },
+        onError: (Object _) {},
+      );
     } catch (_) {
-      // sans données, l'en-tête garde la marque KI DAS
-    }
-    if (pg != null && mounted) {
-      final page = pg;
-      setState(() {
-        _pageName = page.os('name');
-        _pageUser = page.os('username');
-      });
+      // sans compte connecté, l'en-tête garde « Ma Page »
     }
   }
 
   Widget _screen(int t) {
-    if (Api.tok.isEmpty) return const WelcomeScreen();
     switch (t) {
       case 1:
         return const BoiteScreen();
@@ -619,10 +594,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   void _refresh() {
-    Api.resetCache();
     setState(() => _gen++);
     BotNotificationSync.sync();
-    _loadPage();
   }
 
   /* ---------- bouton + : le composer en plein écran ---------- */
@@ -805,8 +778,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           bottom: false,
           child: Column(
             children: [
-              if (_tab == 0 && Api.tok.isNotEmpty) _header(c),
-              if (_tab == 0 && Api.tok.isNotEmpty) _banniereJeton(c),
+              if (_tab == 0) _header(c),
               const BandeauHorsLigne(),
               Expanded(
                 child: AnimatedSwitcher(
@@ -823,7 +795,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                     ),
                   ),
                   child: KeyedSubtree(
-                    key: ValueKey('$_tab-$_gen-${Api.tok.isEmpty}'),
+                    key: ValueKey('$_tab-$_gen'),
                     child: _screen(_tab),
                   ),
                 ),
@@ -945,84 +917,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             _openMenu();
           }),
         ],
-      ),
-    );
-  }
-
-  /* ---------- bannière d'expiration du jeton (Réglages > Connexion) ---------- */
-
-  Widget _banniereJeton(Palette c) {
-    final j = Api.joursAvantExp();
-    if (j == null || j > 7) return const SizedBox.shrink();
-    final bool grave = j <= 3;
-    final String titre;
-    final String sub;
-    if (j < 0) {
-      titre = 'Jeton expiré';
-      final d = -j;
-      sub = 'Depuis $d jour${d > 1 ? 's' : ''} — reconnecte-toi';
-    } else if (j == 0) {
-      titre = "Le jeton expire aujourd'hui";
-      sub = 'Renouvelle-le dans Réglages';
-    } else {
-      titre = 'Jeton : $j jour${j > 1 ? 's' : ''} restant${j > 1 ? 's' : ''}';
-      sub = grave
-          ? 'Renouvelle-le vite dans Réglages'
-          : 'Pense à le renouveler';
-    }
-    final Color col = grave ? c.ink : c.accent;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-      child: Press(
-        onTap: () async {
-          Fx.tick();
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const ConnexionPage()),
-          );
-          if (mounted) setState(() {});
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: c.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: col.withValues(alpha: grave ? .7 : .45)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c.soft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Picto('clock', size: 15, color: col),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(titre, style: T.strong(c).copyWith(color: col)),
-                    Text(sub, style: T.caption(c)),
-                  ],
-                ),
-              ),
-              StatusChip(
-                j < 0
-                    ? 'Expiré'
-                    : j == 0
-                    ? 'J-0'
-                    : 'J-$j',
-                kind: grave ? 3 : 5,
-              ),
-              const SizedBox(width: 8),
-              Chev(size: 15, color: c.muted),
-            ],
-          ),
-        ),
       ),
     );
   }
