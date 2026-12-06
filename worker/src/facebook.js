@@ -70,3 +70,11 @@ export async function subscribePage(fetchFn, { version, pageId, pageToken, field
   });
   return readGraph(res, "subscribed_apps");
 }
+
+export async function replyToComment(fetchFn, { version, commentId, message, pageToken }) {
+  const res = await fetchFn(`${GRAPH}/${version}/${commentId}/comments`, {
+    method: "POST",
+    body: new URLSearchParams({ message, access_token: pageToken }),
+  });
+  return readGraph(res, "comments");
+}

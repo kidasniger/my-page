@@ -1,5 +1,6 @@
 import { getGoogleKeys, verifyFirebaseToken } from "./firebase.js";
 import { handleCallback, handleConnectUrl, handleListPages } from "./connect.js";
+import { processWebhook } from "./bot.js";
 
 const enc = new TextEncoder();
 
@@ -21,7 +22,7 @@ async function verifySignature(secret, rawBody, header) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const deps = {
       verifyToken: (t) => verifyFirebaseToken(t, env.FIREBASE_PROJECT_ID, () => getGoogleKeys()),
@@ -48,7 +49,17 @@ export default {
           console.log("signature invalide");
           return new Response("Forbidden", { status: 403 });
         }
-        console.log("webhook valide", raw.byteLength);
+        let body = null;
+        try {
+          body = JSON.parse(new TextDecoder().decode(raw));
+        } catch {}
+        // Reponse rapide a Meta ; le traitement continue en arriere-plan.
+        ctx.waitUntil(
+          processWebhook(env, deps, body, Math.floor(Date.now() / 1000)).then(
+            (r) => console.log("webhook traite", JSON.stringify(r)),
+            (e) => console.log("webhook erreur", e.message)
+          )
+        );
         return new Response("OK", { status: 200 });
       }
 
