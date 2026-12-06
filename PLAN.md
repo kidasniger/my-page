@@ -166,14 +166,14 @@ Décision du 2026-12-06 : **on ne supprime rien**. Les dépôts `facebook-manage
   /docs         notes, schémas (PLAN.md est à la racine)
   /.github/workflows
   ```
-- [ ] 1.3 Créer le projet **Firebase** (plan Spark, ne lier aucune facturation)
-- [ ] 1.4 Créer le compte **Cloudflare** gratuit
-- [ ] 1.5 Créer la nouvelle app **Meta** (mode Développement) avec une **Page de test** (pas ta vraie Page)
+- [x] 1.3 Créer le projet **Firebase** (plan Spark, ne lier aucune facturation)
+- [x] 1.4 Créer le compte **Cloudflare** gratuit
+- [x] 1.5 Créer la nouvelle app **Meta** (mode Développement) avec une **Page de test** (pas ta vraie Page)
 - [x] 1.6 `README.md` et `.gitignore` écrits (exclusion de `.env`, `.dev.vars`, `*.keystore`, `service-account*.json`)
 
 ### Phase 2 — Firebase (connexion + hébergement)
 
-- [ ] 2.1 Activer Authentication avec le fournisseur Facebook (Google en option)
+- [x] 2.1 Activer Authentication : fournisseur **Google** activé. Le fournisseur Facebook de Firebase est incompatible avec Facebook Login for Business (testé le 2026-12-06 : erreur « au moins une permission supportée »). La connexion de la Page Facebook se fera séparément, via le flux Meta géré par le Worker (plan B)
 - [ ] 2.2 Configurer Hosting : page d'accueil, politique de confidentialité, conditions d'utilisation, page de suppression des données
 - [ ] 2.3 Ne pas activer Firestore (la base de données est D1)
 
@@ -194,7 +194,7 @@ Décision du 2026-12-06 : **on ne supprime rien**. Les dépôts `facebook-manage
 
 ### Phase 4 — Meta for Developers
 
-- [ ] 4.1 Ajouter les produits : Facebook Login, Webhooks, Messenger
+- [x] 4.1 Ajouter les produits : Facebook Login, Webhooks, Messenger
 - [x] 4.2 Configurer le webhook (URL du Worker, jeton de vérification)
 - [x] 4.3 S'abonner aux champs de la Page : `feed` (commentaires), `messages`
 - [ ] 4.4 Lister les permissions nécessaires et les justifier une par une (utile pour l'App Review) :
