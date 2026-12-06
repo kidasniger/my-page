@@ -2,7 +2,7 @@
 
 > Nom du projet : **à choisir** (provisoire : `fb-bot`)
 > Règle n°1 : **tout reste gratuit** (aucune carte bancaire).
-> Dernière mise à jour : 2026-12-06 (Firestore remplacé par Cloudflare D1 ; ajout du fonctionnement par événements)
+> Dernière mise à jour : 2026-12-06 (point de départ propre : anciens dépôts conservés, dépôt `my-page` neuf)
 
 ---
 
@@ -48,7 +48,7 @@ Appli Flutter → connexion Facebook via Firebase Auth → jeton d'identité (ID
 
 ### Fonctionnement : des événements, pas une boucle
 
-Le bot actuel interroge Facebook toutes les 60 secondes et tourne sans arrêt (avec un watchdog pour le relancer). Le nouveau système fonctionne à l'inverse : **Facebook prévient le Worker** quand il se passe quelque chose, le Worker traite l'événement en une fraction de seconde, puis s'endort. Aucun serveur à garder allumé, aucune boucle, aucun watchdog.
+Le bot actuel (dépôt `facebook-manager`, conservé tel quel) interroge Facebook toutes les 60 secondes et tourne sans arrêt (avec un watchdog pour le relancer). Le nouveau système fonctionne à l'inverse : **Facebook prévient le Worker** quand il se passe quelque chose, le Worker traite l'événement en une fraction de seconde, puis s'endort. Aucun serveur à garder allumé, aucune boucle, aucun watchdog.
 
 | | Ancien système | Nouveau système |
 |---|---|---|
@@ -106,7 +106,7 @@ flowchart LR
 
 Les fréquences exactes sont à définir en Phase 5 (une vérification toutes les minutes ou quelques minutes pour les publications programmées, un rattrapage régulier car Facebook peut perdre ou retarder une notification, une purge par jour). Chaque tâche démarre, travaille, puis s'arrête.
 
-**Cas particulier : ta propre Page.** Elle devient un utilisateur comme les autres. Plus aucun workflow GitHub ne tourne en permanence.
+**Cas particulier : ta propre Page.** Elle deviendra un utilisateur comme les autres. Tant qu'elle n'est pas migrée, l'ancien bot continue de la gérer ; au moment de la migration, il faudra le couper pour éviter les doubles réponses (voir Phase 10).
 
 **À savoir :** tant que l'app Meta est en mode Développement, les notifications ne concernent que les Pages des comptes ayant un rôle sur l'app (toi et tes testeurs). Pour les autres utilisateurs, il faut l'App Review et le mode Live (Phase 9).
 
@@ -145,31 +145,31 @@ Quand la limite quotidienne est atteinte, **plus aucune requête n'est possible 
 
 Légende : `[ ]` à faire · `[x]` fait
 
-### Phase 0 — Sauvegarde et nettoyage (on commence ici)
+### Phase 0 — Point de départ propre (anciens dépôts conservés)
 
-- [ ] 0.1 Sauvegarder `facebook-data` (cloner en local ou télécharger le ZIP) avant toute suppression
-- [ ] 0.2 Révoquer le jeton de Page actuel (Meta > Paramètres de l'app / Outils de jeton)
-- [ ] 0.3 Supprimer les dépôts `my-page`, `facebook-manager` (et `facebook-data` après sauvegarde)
-- [ ] 0.4 Supprimer ou réinitialiser l'app Meta « KiDas Manager »
-- [ ] 0.5 Supprimer les anciens secrets de GitHub et les anciens fichiers de secrets en local (Termux : `~/fb_secrets.sh`)
-- [ ] 0.6 Vérifier qu'il ne reste aucun workflow planifié actif sur le compte
+Décision du 2026-12-06 : **on ne supprime rien**. Les dépôts `facebook-manager` et `facebook-data` restent tels quels (l'ancien bot continue de gérer ta Page). Le nouveau projet est complètement séparé.
+
+- [x] 0.1 Dépôt `my-page` recréé neuf pour le nouveau projet
+- [ ] 0.2 Vérifier que `my-page` est **public** (Settings > General) pour garder GitHub Actions gratuit
+- [ ] 0.3 Ne rien réutiliser de l'ancien système : nouveau projet Firebase, **nouvelle app Meta** (pas « KiDas Manager »), nouveaux secrets ; ne copier aucun jeton ni fichier de secrets de l'ancien système
+- [ ] 0.4 Laisser l'ancien bot tel quel jusqu'à la migration de ta Page (Phase 10)
 
 ### Phase 1 — Fondations
 
-- [ ] 1.1 Choisir le **nom** du projet et un logo provisoire
-- [ ] 1.2 Créer le nouveau dépôt **public** avec cette structure :
+- [ ] 1.1 Choisir le **nom** du projet et un logo provisoire (le dépôt pourra être renommé ; GitHub redirige l'ancienne adresse)
+- [ ] 1.2 Créer l'arborescence au fil des phases (les dossiers vides ne sont pas suivis par Git) :
   ```
   /app          Flutter (Android)
   /worker       Cloudflare Worker (JavaScript/TypeScript)
   /worker/migrations   fichiers SQL de la base D1
   /firebase     firebase.json, pages légales (Authentication + Hosting seulement)
-  /docs         ce plan, notes, schémas
+  /docs         notes, schémas (PLAN.md est à la racine)
   /.github/workflows
   ```
 - [ ] 1.3 Créer le projet **Firebase** (plan Spark, ne lier aucune facturation)
 - [ ] 1.4 Créer le compte **Cloudflare** gratuit
-- [ ] 1.5 Créer la nouvelle app **Meta** (mode Développement) avec une Page de test
-- [ ] 1.6 Écrire un `README.md` et un `.gitignore` (exclure `.env`, `.dev.vars`, `*.keystore`, `service-account*.json`)
+- [ ] 1.5 Créer la nouvelle app **Meta** (mode Développement) avec une **Page de test** (pas ta vraie Page)
+- [x] 1.6 `README.md` et `.gitignore` écrits (exclusion de `.env`, `.dev.vars`, `*.keystore`, `service-account*.json`)
 
 ### Phase 2 — Firebase (connexion + hébergement)
 
@@ -232,7 +232,7 @@ Légende : `[ ]` à faire · `[x]` fait
 - [ ] 7.5 Écran « Publications » : composer, programmer
 - [ ] 7.6 Écran « Statistiques » : réponses envoyées, messages reçus (depuis `stats_daily`)
 - [ ] 7.7 Écran « Réglages » : langue, thème, suppression du compte et des données
-- [ ] 7.8 Mise à jour de l'appli via les Releases GitHub (reprendre le système de `my-page` comme référence avant sa suppression)
+- [ ] 7.8 Mise à jour de l'appli via les Releases GitHub (vérification de version, somme SHA-256, signature identique)
 
 ### Phase 8 — CI/CD (GitHub Actions, usage autorisé)
 
@@ -253,9 +253,10 @@ Légende : `[ ]` à faire · `[x]` fait
 
 ### Phase 10 — Bêta fermée
 
-- [ ] 10.1 Inviter 5 à 10 testeurs avec leurs Pages
-- [ ] 10.2 Suivre les erreurs, le budget d'écritures D1 et les requêtes du Worker
-- [ ] 10.3 Corriger, puis geler une version stable
+- [ ] 10.1 Avant de connecter ta vraie Page au nouveau bot : **couper l'ancien** (`GLM_LIVE=off` dans `facebook-manager`) pour éviter deux bots qui répondent aux mêmes commentaires
+- [ ] 10.2 Inviter 5 à 10 testeurs avec leurs Pages
+- [ ] 10.3 Suivre les erreurs, le budget d'écritures D1 et les requêtes du Worker
+- [ ] 10.4 Corriger, puis geler une version stable
 
 ### Phase 11 — Lancement
 
@@ -276,6 +277,7 @@ Légende : `[ ]` à faire · `[x]` fait
 | Fuite de jetons | Chiffrement, aucun secret dans le dépôt, révocation en un clic dans l'appli |
 | Un utilisateur accède aux données d'un autre | `uid` toujours tiré du jeton vérifié, tests dédiés |
 | Spam ou blocage de Pages par Meta | Plafond de réponses par heure, délais aléatoires, exclusions |
+| Deux bots (ancien et nouveau) répondent à la même Page | Tests sur une Page de test ; couper l'ancien bot avant de migrer ta vraie Page |
 | Conditions des services gratuits qui changent | Relire les conditions et les quotas avant chaque phase importante |
 
 ## 5. Décisions
@@ -286,6 +288,7 @@ Légende : `[ ]` à faire · `[x]` fait
 - [x] GitHub public pour le code et le CI/CD, pas comme moteur du bot
 - [x] Cloudflare Workers pour le moteur, **D1 pour la base de données** (Firestore abandonné)
 - [x] Firebase Spark uniquement pour la connexion et l'hébergement
+- [x] Anciens dépôts (`facebook-manager`, `facebook-data`) conservés tels quels ; nouveau projet dans `my-page` recréé neuf
 
 **Ouvertes**
 
@@ -296,4 +299,4 @@ Légende : `[ ]` à faire · `[x]` fait
 
 ## 6. Prochaine action
 
-**Phase 0.1** : sauvegarder `facebook-data`, puis enchaîner 0.2 à 0.6.
+**Phase 0.2 puis Phase 1** : vérifier que `my-page` est public, choisir le nom du projet, puis créer le projet Firebase, le compte Cloudflare et la nouvelle app Meta.

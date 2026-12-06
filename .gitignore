@@ -1,0 +1,25 @@
+# Secrets
+.env
+.env.*
+.dev.vars
+*.keystore
+*.jks
+service-account*.json
+
+# Cloudflare / Node
+node_modules/
+.wrangler/
+
+# Flutter / Android
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+local.properties
+.gradle/
+*.apk
+
+# Éditeurs
+.idea/
+.vscode/
+.DS_Store
