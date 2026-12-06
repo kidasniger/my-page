@@ -195,16 +195,16 @@ Décision du 2026-12-06 : **on ne supprime rien**. Les dépôts `facebook-manage
 ### Phase 4 — Meta for Developers
 
 - [ ] 4.1 Ajouter les produits : Facebook Login, Webhooks, Messenger
-- [ ] 4.2 Configurer le webhook (URL du Worker, jeton de vérification)
-- [ ] 4.3 S'abonner aux champs de la Page : `feed` (commentaires), `messages`
+- [x] 4.2 Configurer le webhook (URL du Worker, jeton de vérification)
+- [x] 4.3 S'abonner aux champs de la Page : `feed` (commentaires), `messages`
 - [ ] 4.4 Lister les permissions nécessaires et les justifier une par une (utile pour l'App Review) :
   `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`, `pages_messaging`
 - [ ] 4.5 Ajouter des testeurs (rôles de l'app) et valider le tout en mode Développement
 
 ### Phase 5 — Cloudflare Worker (moteur du bot)
 
-- [ ] 5.1 `GET /webhook` : vérification Meta (`hub.challenge`)
-- [ ] 5.2 `POST /webhook` : contrôle de signature, réponse rapide `200`
+- [x] 5.1 `GET /webhook` : vérification Meta (`hub.challenge`)
+- [x] 5.2 `POST /webhook` : contrôle de signature, réponse rapide `200`
 - [ ] 5.3 Vérification du jeton Firebase (signature RS256 avec les clés publiques de Google) pour les appels de l'appli
 - [ ] 5.4 Module de chiffrement/déchiffrement des jetons (AES-GCM, clé en secret du Worker)
 - [ ] 5.5 Gestion des commentaires : lecture des règles dans D1 → réponse → anti-doublon
