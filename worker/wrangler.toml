@@ -6,8 +6,13 @@ preview_urls = false
 [observability]
 enabled = true
 
-# Secrets (a definir dans Cloudflare, jamais dans ce fichier) :
-# VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY
+# Variables non secretes (les autres valeurs sont des secrets Cloudflare, jamais dans ce fichier) :
+# secrets : VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY, STATE_KEY, META_APP_ID
+[vars]
+FIREBASE_PROJECT_ID = "my-page-facebook"
+PUBLIC_URL = "https://my-page-worker.aboubacarsidikmoussagarba8720.workers.dev"
+FB_CONFIG_ID = "2996441547421220"
+GRAPH_VERSION = "v27.0"
 
 [[d1_databases]]
 binding = "my-page-db"

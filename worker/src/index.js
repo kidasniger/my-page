@@ -1,3 +1,6 @@
+import { getGoogleKeys, verifyFirebaseToken } from "./firebase.js";
+import { handleCallback, handleConnectUrl, handleListPages } from "./connect.js";
+
 const enc = new TextEncoder();
 
 function hexToBytes(hex) {
@@ -20,30 +23,49 @@ async function verifySignature(secret, rawBody, header) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const deps = {
+      verifyToken: (t) => verifyFirebaseToken(t, env.FIREBASE_PROJECT_ID, () => getGoogleKeys()),
+      fetchFn: (...args) => fetch(...args),
+    };
 
-    if (url.pathname === "/webhook" && request.method === "GET") {
-      const mode = url.searchParams.get("hub.mode");
-      const token = url.searchParams.get("hub.verify_token");
-      const challenge = url.searchParams.get("hub.challenge");
-      if (mode === "subscribe" && token && token === env.VERIFY_TOKEN) {
-        return new Response(challenge, { status: 200 });
-      }
-      return new Response("Forbidden", { status: 403 });
-    }
-
-    if (url.pathname === "/webhook" && request.method === "POST") {
-      const raw = await request.arrayBuffer();
-      const ok = await verifySignature(
-        env.META_APP_SECRET, raw, request.headers.get("X-Hub-Signature-256")
-      );
-      if (!ok) {
-        console.log("signature invalide");
+    try {
+      if (url.pathname === "/webhook" && request.method === "GET") {
+        const mode = url.searchParams.get("hub.mode");
+        const token = url.searchParams.get("hub.verify_token");
+        const challenge = url.searchParams.get("hub.challenge");
+        if (mode === "subscribe" && token && token === env.VERIFY_TOKEN) {
+          return new Response(challenge, { status: 200 });
+        }
         return new Response("Forbidden", { status: 403 });
       }
-      console.log("webhook valide", raw.byteLength);
-      return new Response("OK", { status: 200 });
-    }
 
-    return new Response("My Page worker", { status: 200 });
+      if (url.pathname === "/webhook" && request.method === "POST") {
+        const raw = await request.arrayBuffer();
+        const ok = await verifySignature(
+          env.META_APP_SECRET, raw, request.headers.get("X-Hub-Signature-256")
+        );
+        if (!ok) {
+          console.log("signature invalide");
+          return new Response("Forbidden", { status: 403 });
+        }
+        console.log("webhook valide", raw.byteLength);
+        return new Response("OK", { status: 200 });
+      }
+
+      if (url.pathname === "/pages/connect" && request.method === "GET") {
+        return await handleConnectUrl(request, env, deps);
+      }
+      if (url.pathname === "/auth/facebook/callback" && request.method === "GET") {
+        return await handleCallback(request, env, deps);
+      }
+      if (url.pathname === "/pages" && request.method === "GET") {
+        return await handleListPages(request, env, deps);
+      }
+
+      return new Response("My Page worker", { status: 200 });
+    } catch (e) {
+      console.log("erreur serveur", e.message);
+      return new Response("Erreur serveur", { status: 500 });
+    }
   },
 };
