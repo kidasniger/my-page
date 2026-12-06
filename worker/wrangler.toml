@@ -1,9 +1,13 @@
 name = "my-page-worker"
 main = "src/index.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-12-06"
+preview_urls = false
+
+[observability]
+enabled = true
 
 # Secrets (a definir dans Cloudflare, jamais dans ce fichier) :
-# VERIFY_TOKEN, META_APP_SECRET
+# VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY
 
 [[d1_databases]]
 binding = "my-page-db"
