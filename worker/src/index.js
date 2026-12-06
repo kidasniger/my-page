@@ -1,0 +1,49 @@
+const enc = new TextEncoder();
+
+function hexToBytes(hex) {
+  if (!/^[0-9a-f]{64}$/i.test(hex)) return null;
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+
+async function verifySignature(secret, rawBody, header) {
+  if (!secret || !header || !header.startsWith("sha256=")) return false;
+  const sig = hexToBytes(header.slice(7));
+  if (!sig) return false;
+  const key = await crypto.subtle.importKey(
+    "raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
+  );
+  return crypto.subtle.verify("HMAC", key, sig, rawBody);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/webhook" && request.method === "GET") {
+      const mode = url.searchParams.get("hub.mode");
+      const token = url.searchParams.get("hub.verify_token");
+      const challenge = url.searchParams.get("hub.challenge");
+      if (mode === "subscribe" && token && token === env.VERIFY_TOKEN) {
+        return new Response(challenge, { status: 200 });
+      }
+      return new Response("Forbidden", { status: 403 });
+    }
+
+    if (url.pathname === "/webhook" && request.method === "POST") {
+      const raw = await request.arrayBuffer();
+      const ok = await verifySignature(
+        env.META_APP_SECRET, raw, request.headers.get("X-Hub-Signature-256")
+      );
+      if (!ok) {
+        console.log("signature invalide");
+        return new Response("Forbidden", { status: 403 });
+      }
+      console.log("webhook valide", raw.byteLength);
+      return new Response("OK", { status: 200 });
+    }
+
+    return new Response("My Page worker", { status: 200 });
+  },
+};

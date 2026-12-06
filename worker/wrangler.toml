@@ -1,0 +1,12 @@
+name = "my-page-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Secrets (a definir dans Cloudflare, jamais dans ce fichier) :
+# VERIFY_TOKEN, META_APP_SECRET
+
+[[d1_databases]]
+binding = "my-page-db"
+database_name = "my-page-db"
+database_id = "e1caf0a5-b61f-4011-9f51-0a849788f26d"
+migrations_dir = "migrations"
