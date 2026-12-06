@@ -6,10 +6,18 @@ import { matchRule, handleFeedChange, processWebhook } from "../src/bot.js";
 const key = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
 const NOW = 1_800_000_000; // 2027-01-15 UTC
 
-async function setup({ botEnabled = 1, rules, claimChanges = 1 } = {}) {
+async function setup({ botEnabled = 1, rules, claimChanges = 1, ai = {}, zaiKey = "ZKEY" } = {}) {
   const TOKEN_KEY = key();
   const enc = await encryptToken(TOKEN_KEY, "PAGETOKEN", "111");
-  const page = { uid: "u1", token_enc: enc.token_enc, token_iv: enc.token_iv, bot_enabled: botEnabled };
+  const page = {
+    uid: "u1",
+    token_enc: enc.token_enc,
+    token_iv: enc.token_iv,
+    bot_enabled: botEnabled,
+    ai_enabled: ai.enabled ? 1 : 0,
+    ai_instructions: ai.instructions || null,
+    ai_daily_cap: ai.cap === undefined ? 50 : ai.cap,
+  };
   const rows = rules || [{ id: 1, keyword: "prix", reply: "Voir le catalogue.", active: 1 }];
   const calls = [];
   const db = {
@@ -22,20 +30,26 @@ async function setup({ botEnabled = 1, rules, claimChanges = 1 } = {}) {
           c.args = a;
           return this;
         },
-        first: async () => page,
+        first: async () => (sql.includes("FROM stats_daily") ? { ai_replies: ai.used || 0 } : page),
         all: async () => ({ results: rows }),
         run: async () => ({ meta: { changes: sql.includes("processed_events") ? claimChanges : 1 } }),
       };
     },
   };
   const fetchCalls = [];
+  const zaiCalls = [];
   const fetchFn = async (url, init) => {
     const u = new URL(url);
+    if (u.hostname === "api.z.ai") {
+      zaiCalls.push(JSON.parse(init.body));
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: ai.text === undefined ? "Bonjour, merci !" : ai.text } }] }) };
+    }
     fetchCalls.push({ path: u.pathname, body: init && init.body ? Object.fromEntries(new URLSearchParams(init.body)) : null });
-    return { ok: true, json: async () => ({ id: "c2" }) };
+    return { ok: true, status: 200, json: async () => ({ id: "c2" }) };
   };
   const env = { TOKEN_KEY, GRAPH_VERSION: "v27.0", "my-page-db": db };
-  return { env, deps: { fetchFn }, db, fetchCalls };
+  if (zaiKey) env.ZAI_API_KEY = zaiKey;
+  return { env, deps: { fetchFn, sleep: async () => {} }, db, fetchCalls, zaiCalls };
 }
 
 const comment = (over = {}) => ({
@@ -71,8 +85,8 @@ test("commentaire correspondant : reponse envoyee avec le jeton dechiffre, stati
   assert.equal(fetchCalls[0].path, "/v27.0/c1/comments");
   assert.equal(fetchCalls[0].body.message, "Voir le catalogue.");
   assert.equal(fetchCalls[0].body.access_token, "PAGETOKEN");
-  const stats = db.calls.find((c) => c.sql.includes("stats_daily"));
-  assert.deepEqual(stats.args, ["u1", "111", "2027-01-15"]);
+  const stats = db.calls.find((c) => c.sql.includes("INTO stats_daily"));
+  assert.deepEqual(stats.args, ["u1", "111", "2027-01-15", 0]);
 });
 
 test("les regles sont lues avec le page_id et l'uid de la Page", async () => {
@@ -107,10 +121,11 @@ test("bot desactive : aucune reponse", async () => {
   assert.equal(fetchCalls.length, 0);
 });
 
-test("aucune regle ne correspond : aucune reponse", async () => {
-  const { env, deps, fetchCalls } = await setup();
+test("aucune regle ne correspond et IA desactivee : aucune reponse", async () => {
+  const { env, deps, fetchCalls, zaiCalls } = await setup();
   assert.equal(await handleFeedChange(env, deps, "111", comment({ message: "bonjour" }), NOW), "no-rule");
   assert.equal(fetchCalls.length, 0);
+  assert.equal(zaiCalls.length, 0);
 });
 
 test("evenements autres que commentaire ajoute ignores", async () => {
@@ -122,11 +137,52 @@ test("evenements autres que commentaire ajoute ignores", async () => {
 
 test("processWebhook : parcourt entry/changes et survit a une erreur Facebook", async () => {
   const { env, db } = await setup();
-  const fetchFn = async () => ({ ok: false, json: async () => ({ error: { code: 190 } }) });
+  const fetchFn = async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 190 } }) });
   const body = { object: "page", entry: [{ id: "111", changes: [comment()] }] };
   const r = await processWebhook(env, { fetchFn }, body, NOW);
   assert.deepEqual(r, ["error"]);
-  assert.equal(db.calls.some((c) => c.sql.includes("stats_daily")), false);
+  assert.equal(db.calls.some((c) => c.sql.includes("INTO stats_daily")), false);
   assert.deepEqual(await processWebhook(env, { fetchFn }, { object: "user" }, NOW), []);
   assert.deepEqual(await processWebhook(env, { fetchFn }, null, NOW), []);
+});
+
+test("IA : repond quand aucune regle ne correspond, statistique IA incrementee", async () => {
+  const { env, deps, db, fetchCalls, zaiCalls } = await setup({
+    ai: { enabled: true, instructions: "Livraison à Niamey.", text: "Oui, nous livrons à Niamey." },
+  });
+  const r = await handleFeedChange(env, deps, "111", comment({ message: "Vous livrez ?" }), NOW);
+  assert.equal(r, "replied");
+  assert.equal(zaiCalls.length, 1);
+  assert.ok(zaiCalls[0].messages[0].content.includes("Livraison à Niamey."));
+  assert.equal(fetchCalls[0].body.message, "Oui, nous livrons à Niamey.");
+  const stats = db.calls.find((c) => c.sql.includes("INTO stats_daily"));
+  assert.deepEqual(stats.args, ["u1", "111", "2027-01-15", 1]);
+});
+
+test("IA : une regle par mots-cles a toujours la priorite", async () => {
+  const { env, deps, fetchCalls, zaiCalls } = await setup({ ai: { enabled: true } });
+  const r = await handleFeedChange(env, deps, "111", comment(), NOW);
+  assert.equal(r, "replied");
+  assert.equal(zaiCalls.length, 0);
+  assert.equal(fetchCalls[0].body.message, "Voir le catalogue.");
+});
+
+test("IA : plafond journalier atteint -> aucun appel IA ni reponse", async () => {
+  const { env, deps, fetchCalls, zaiCalls } = await setup({ ai: { enabled: true, cap: 2, used: 2 } });
+  assert.equal(await handleFeedChange(env, deps, "111", comment({ message: "Vous livrez ?" }), NOW), "ai-cap");
+  assert.equal(zaiCalls.length, 0);
+  assert.equal(fetchCalls.length, 0);
+});
+
+test("IA : NO_REPLY -> aucune reponse publiee, aucune statistique", async () => {
+  const { env, deps, db, fetchCalls } = await setup({ ai: { enabled: true, text: "NO_REPLY" } });
+  assert.equal(await handleFeedChange(env, deps, "111", comment({ message: "achetez mon produit" }), NOW), "ai-skip");
+  assert.equal(fetchCalls.length, 0);
+  assert.equal(db.calls.some((c) => c.sql.includes("INTO stats_daily")), false);
+});
+
+test("IA : sans cle ZAI_API_KEY, pas d'appel IA", async () => {
+  const { env, deps, zaiCalls } = await setup({ ai: { enabled: true }, zaiKey: null });
+  assert.equal(await handleFeedChange(env, deps, "111", comment({ message: "Vous livrez ?" }), NOW), "no-rule");
+  assert.equal(zaiCalls.length, 0);
 });

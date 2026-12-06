@@ -7,7 +7,7 @@ preview_urls = false
 enabled = true
 
 # Variables non secretes (les autres valeurs sont des secrets Cloudflare, jamais dans ce fichier) :
-# secrets : VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY, STATE_KEY, META_APP_ID
+# secrets : VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY, STATE_KEY, META_APP_ID, ZAI_API_KEY
 [vars]
 FIREBASE_PROJECT_ID = "my-page-facebook"
 PUBLIC_URL = "https://my-page-worker.aboubacarsidikmoussagarba8720.workers.dev"
