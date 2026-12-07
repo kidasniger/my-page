@@ -1,6 +1,7 @@
 import { getGoogleKeys, verifyFirebaseToken } from "./firebase.js";
 import { handleCallback, handleConnectUrl, handleListPages } from "./connect.js";
 import { processWebhook } from "./bot.js";
+import { pollPages } from "./poll.js";
 import { handlePrivacy } from "./privacy.js";
 
 const enc = new TextEncoder();
@@ -23,6 +24,17 @@ async function verifySignature(secret, rawBody, header) {
 }
 
 export default {
+  // Cron (toutes les minutes) : lit les commentaires recents quand les webhooks ne arrivent pas.
+  async scheduled(event, env, ctx) {
+    const deps = { fetchFn: (...args) => fetch(...args) };
+    ctx.waitUntil(
+      pollPages(env, deps, Math.floor(event.scheduledTime / 1000)).then(
+        (r) => console.log("sondage", JSON.stringify(r)),
+        (e) => console.log("sondage erreur", e.message)
+      )
+    );
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const deps = {

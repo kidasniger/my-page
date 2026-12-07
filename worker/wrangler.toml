@@ -6,6 +6,10 @@ preview_urls = false
 [observability]
 enabled = true
 
+# Sondage des commentaires toutes les minutes (plan B tant que l'app Meta n'est pas publiee).
+[triggers]
+crons = ["* * * * *"]
+
 # Variables non secretes (les autres valeurs sont des secrets Cloudflare, jamais dans ce fichier) :
 # secrets : VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY, STATE_KEY, META_APP_ID, ZAI_API_KEY
 [vars]
