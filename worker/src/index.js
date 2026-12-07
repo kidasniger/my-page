@@ -1,6 +1,7 @@
 import { getGoogleKeys, verifyFirebaseToken } from "./firebase.js";
 import { handleCallback, handleConnectUrl, handleListPages } from "./connect.js";
 import { processWebhook } from "./bot.js";
+import { handlePrivacy } from "./privacy.js";
 
 const enc = new TextEncoder();
 
@@ -71,6 +72,10 @@ export default {
       }
       if (url.pathname === "/pages" && request.method === "GET") {
         return await handleListPages(request, env, deps);
+      }
+
+      if (url.pathname === "/privacy" && request.method === "GET") {
+        return handlePrivacy();
       }
 
       return new Response("My Page worker", { status: 200 });
