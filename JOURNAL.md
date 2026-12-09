@@ -65,23 +65,24 @@ Fonctionne :
 - IA validee en reel : commentaire sans mot-cle, sous-reponse publiee sous le commentaire racine avec le prenom.
 - Journaux Cloudflare (Observability) : 121 requetes reussies, 0 erreur sur la periode examinee.
 
-Bloque / a decider :
-- App Meta "My Page" (identifiant 1136319609314042) : "Non publiee", bouton Publier grise. Page Publier : bloc "Verification de l'entreprise" (Demarrer la verification).
-- App Meta "KI DAS Manager" : deja "Publiee", memes cas d'utilisation, aucun bloc de verification affiche, aucune configuration Facebook Login for Business.
-- Idee en cours d'etude : brancher le Worker sur "KI DAS Manager", la renommer "My Page", puis retirer facebook-manager et l'ancienne app "My Page" (voir plan de migration ci-dessous).
+Apps Meta :
+- "My Page" (identifiant 1136319609314042) : "Non publiee", bouton Publier grise. Page Publier : bloc "Verification de l'entreprise" (Demarrer la verification). Configuration Facebook Login for Business "Gestion des Pages", identifiant 2996441547421220 (c'est celle que le Worker utilise aujourd'hui via FB_CONFIG_ID).
+- "KI DAS Manager" : deja "Publiee", memes cas d'utilisation, aucun bloc de verification affiche. Configuration "Gestion des Pages" CREEE le 2026-12-09, identifiant 1917775029603328 (identique a celle de "My Page" : variante General, token d'acces utilisateur, 8 autorisations). Pas encore branchee au Worker.
+
+Prochaine etape : cote Meta, dans "KI DAS Manager", ajouter l'URL de retour OAuth du Worker (`/auth/facebook/callback`) puis configurer le webhook ; ensuite cote Worker, changer FB_CONFIG_ID, META_APP_ID, META_APP_SECRET et deployer.
 
 ## 5. Plan de migration envisage (rien n'est supprime avant la fin)
 
-1. Creer une configuration Facebook Login for Business dans "KI DAS Manager" avec les memes autorisations que la configuration "Gestion des Pages" de l'app "My Page" (en cours : relever la liste des autorisations).
-2. Brancher le Worker sur cette app : secrets META_APP_ID et META_APP_SECRET (saisis par le proprietaire), FB_CONFIG_ID dans `wrangler.toml`, URL de retour OAuth et webhook vers le Worker. Tester avec la Page de test.
+1. FAIT : configuration Facebook Login for Business creee dans "KI DAS Manager" avec les memes autorisations que celle de "My Page".
+2. Brancher le Worker sur cette app : URL de retour OAuth et webhook (champs feed et messages) cote Meta ; secrets META_APP_ID et META_APP_SECRET (saisis par le proprietaire), FB_CONFIG_ID=1917775029603328 dans `wrangler.toml`, VERIFY_TOKEN identique cote Meta ; deploiement ; reconnecter la Page de test via /pages/connect et la tester.
 3. Porter les fonctions restantes de facebook-manager dans le Worker : likes automatiques, Messenger, heures de silence, mots interdits, ton et longueur, file "a traiter", pause selon le quota Facebook (en-tetes X-Business-Use-Case-Usage), publications programmees.
 4. Basculer la vraie Page : desactiver d'abord le workflow glm-live.yml, puis la connecter au Worker (jamais les deux en meme temps).
-5. Archiver (pas supprimer) facebook-manager ; supprimer l'ancienne app Meta "My Page" ; renommer l'app conservee.
+5. Archiver (pas supprimer) facebook-manager ; supprimer l'ancienne app Meta "My Page" ; renommer l'app conservee en "My Page".
 6. Cote appli Flutter : ecrans de reglages (bot, regles, IA, statistiques) relies au Worker avec connexion Firebase. L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker.
 
 Note : l'acces avance (Controle app) pour lire les Pages de personnes SANS role dans l'app reste necessaire pour un usage public, et demande en general la verification de l'entreprise.
 
-Reglages prevus dans D1 (SQL pas encore execute, en attente de decision) :
+Reglages prevus dans D1 (SQL pas encore execute, en attente de la migration) :
 `ALTER TABLE pages ADD COLUMN` : ai_tone TEXT DEFAULT 'chaleureux', ai_max_len INTEGER DEFAULT 200, banned_words TEXT DEFAULT '', quiet_start INTEGER, quiet_end INTEGER, tz_offset INTEGER DEFAULT 1.
 
 ---
@@ -118,11 +119,17 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Constat : l'app "My Page" affiche "Verification de l'entreprise - Demarrer la verification" ; la fenetre propose seulement le portfolio "Humble Man 2.0" (non verifie) ou d'en creer un. Le texte parle d'une verification "en tant qu'entite professionnelle, organisation ou en tant que personne".
 - Le proprietaire n'a pas d'entreprise enregistree (RCCM, NIF ou equivalent). Rien n'a ete envoye a Meta.
 - Observation : l'autre app, "KI DAS Manager", est deja publiee et n'affiche pas ce bloc. La raison n'est pas determinee.
-- Decision : ne pas poursuivre la verification pour l'instant ; etudier la reutilisation de l'app publiee.
+- Decision : ne pas poursuivre la verification pour l'instant ; reutiliser l'app publiee.
 
-### 2026-12-09 - Preparation de la migration vers l'app "KI DAS Manager"
-- Constat : "KI DAS Manager" n'a aucune configuration Facebook Login for Business. L'app "My Page" a une configuration "Gestion des Pages" (la liste des autorisations est a relever, repliee dans l'interface).
-- Suite immediate : deplier la configuration de "My Page", relever les autorisations, creer la meme dans "KI DAS Manager".
+### 2026-12-09 - Releve de la configuration de "My Page"
+- Constat : "KI DAS Manager" n'avait aucune configuration Facebook Login for Business. "My Page" a une configuration "Gestion des Pages" : variante General, token d'acces utilisateur, autorisations pages_manage_engagement, pages_manage_metadata, pages_manage_posts, pages_messaging, pages_read_engagement, pages_read_user_content, pages_show_list, read_insights.
+- Note Meta : au niveau d'acces standard, ces autorisations ne sont requises que des personnes ayant un role dans l'application.
+
+### 2026-12-09 - Creation de la configuration dans "KI DAS Manager"
+- Fait : Facebook Login for Business > Configurations > Creer la configuration, avec les memes valeurs que "My Page". A l'ecran "Products", la case "API Conversions avec Meta" a ete laissee decochee (publicite, inutile ici).
+- Resultat : configuration "Gestion des Pages" creee, identifiant 1917775029603328, 8 autorisations identiques (verifie sur capture).
+- Difficultes : aucune.
+- Suite : etape 2 du plan (URL de retour OAuth, webhook, puis secrets et FB_CONFIG_ID cote Worker).
 
 ---
 
