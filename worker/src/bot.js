@@ -25,7 +25,7 @@ export function matchRule(rules, message) {
 // Prefixe le prenom quand la reponse est publiee sous le commentaire racine (comme with_name du bot).
 export function withName(message, firstName, maxLen = 300) {
   const name = String(firstName || "").trim();
-  if (!name || message.toLowerCase().startsWith(name.toLowerCase())) return message;
+  if (!name || new RegExp("(^|[^\\p{L}])" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}])", "iu").test(message)) return message;
   const c = message[1];
   const lower = message.length > 1 && c !== c.toUpperCase() && c === c.toLowerCase();
   const body = lower ? message[0].toLowerCase() + message.slice(1) : message;
