@@ -17,6 +17,9 @@ FIREBASE_PROJECT_ID = "my-page-facebook"
 PUBLIC_URL = "https://my-page-worker.aboubacarsidikmoussagarba8720.workers.dev"
 FB_CONFIG_ID = "2996441547421220"
 GRAPH_VERSION = "v27.0"
+# Meme fonctionnement que le bot facebook-manager : reponse a tous les commentaires et sous-reponses.
+# Mettre "off" pour revenir au mode historique (regles + IA avec NO_REPLY, premier niveau seulement).
+REPLY_ALL = "on"
 
 [[d1_databases]]
 binding = "my-page-db"
