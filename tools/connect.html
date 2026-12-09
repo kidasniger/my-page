@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Page - connexion de test</title>
+<style>
+  body { font-family: sans-serif; max-width: 480px; margin: 40px auto; padding: 0 16px; }
+  button { padding: 12px 16px; font-size: 16px; margin: 8px 0; width: 100%; cursor: pointer; }
+  #msg { margin-top: 16px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h2>My Page : connexion de test</h2>
+<p>Page locale (a servir sur localhost). Elle sert uniquement a se connecter avec Firebase et a copier le jeton de connexion dans le presse-papiers, sans l'afficher.</p>
+<button id="login">Se connecter avec Google</button>
+<button id="copy" hidden>Copier mon jeton (valable 1 h)</button>
+<button id="logout" hidden>Se deconnecter</button>
+<div id="msg"></div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+  // Configuration web Firebase : ces valeurs sont publiques par conception (ce ne sont pas des secrets).
+  const app = initializeApp({
+    apiKey: "AIzaSyD1CrPgcWDRdPpQpQaQ_ubNjD6cPAM6Qvc",
+    authDomain: "my-page-facebook.firebaseapp.com",
+    projectId: "my-page-facebook",
+    storageBucket: "my-page-facebook.firebasestorage.app",
+    messagingSenderId: "290914269234",
+    appId: "1:290914269234:web:1b743b5d4cbcd4b03da42b"
+  });
+  const auth = getAuth(app);
+
+  const $ = (id) => document.getElementById(id);
+  const say = (t) => { $("msg").textContent = t; };
+
+  onAuthStateChanged(auth, (user) => {
+    $("login").hidden = !!user;
+    $("copy").hidden = !user;
+    $("logout").hidden = !user;
+    say(user ? "Connecte : " + (user.email || user.uid) + "\nVerifie que c'est le meme compte Google que d'habitude." : "Non connecte.");
+  });
+
+  $("login").onclick = async () => {
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (e) { say("Connexion impossible : " + e.code); }
+  };
+
+  $("copy").onclick = async () => {
+    try {
+      const token = await auth.currentUser.getIdToken(true);
+      await navigator.clipboard.writeText(token);
+      say("Jeton copie dans le presse-papiers (valable 1 h).\nColle-le uniquement dans PowerShell, nulle part ailleurs.");
+    } catch (e) { say("Copie impossible : " + e.message); }
+  };
+
+  $("logout").onclick = () => signOut(auth);
+</script>
+</body>
+</html>
