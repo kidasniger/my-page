@@ -78,3 +78,25 @@ export async function replyToComment(fetchFn, { version, commentId, message, pag
   });
   return readGraph(res, "comments");
 }
+
+// Verifie que la reponse est bien visible dans le fil du commentaire cible (comme fb_verify_reply
+// du bot facebook-manager). Retourne : visible, hidden, not_in_thread ou unverified.
+export async function verifyReply(fetchFn, { version, parentId, replyId, pageId, message, pageToken }) {
+  let d;
+  try {
+    d = await graphGet(fetchFn, version, `${parentId}/comments`, {
+      fields: "id,message,from{id},is_hidden",
+      limit: "100",
+      access_token: pageToken,
+    });
+  } catch {
+    return "unverified";
+  }
+  const list = Array.isArray(d.data) ? d.data : [];
+  const match = list.find((x) => String(x.id) === String(replyId));
+  if (!match) return "not_in_thread";
+  if (match.is_hidden === true) return "hidden";
+  const author = String((match.from && match.from.id) || "");
+  if (author !== String(pageId) || String(match.message || "").trim() !== String(message).trim()) return "unverified";
+  return "visible";
+}
