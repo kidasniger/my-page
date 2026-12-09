@@ -1,10 +1,13 @@
 // Traitement des webhooks Facebook : reponse automatique aux commentaires.
 // Ordre : regle par mots-cles d'abord ; sinon IA si activee sur la Page (avec plafond par jour).
 // Toute lecture de regles est filtree par uid ET page_id.
+// Avec REPLY_ALL=on, meme fonctionnement que le bot facebook-manager : tous les niveaux de
+// commentaires, reponse toujours publiee sous le commentaire racine (prenom ajoute pour une
+// sous-reponse), remerciement de remplacement si l'IA est invalide, verification de visibilite.
 
 import { decryptToken } from "./crypto.js";
-import { replyToComment } from "./facebook.js";
-import { generateReply } from "./ai.js";
+import { replyToComment, verifyReply } from "./facebook.js";
+import { generateReply, generateReplyAll, pickFallback } from "./ai.js";
 
 const MAX_CHANGES = 20; // par webhook, pour rester dans le budget de temps
 const DEFAULT_AI_CAP = 50;
@@ -19,15 +22,31 @@ export function matchRule(rules, message) {
   return null;
 }
 
+// Prefixe le prenom quand la reponse est publiee sous le commentaire racine (comme with_name du bot).
+export function withName(message, firstName, maxLen = 300) {
+  const name = String(firstName || "").trim();
+  if (!name || message.toLowerCase().startsWith(name.toLowerCase())) return message;
+  const c = message[1];
+  const lower = message.length > 1 && c !== c.toUpperCase() && c === c.toLowerCase();
+  const body = lower ? message[0].toLowerCase() + message.slice(1) : message;
+  const candidate = `${name}, ${body}`;
+  return candidate.length <= maxLen ? candidate : message;
+}
+
 const dayOf = (now) => new Date(now * 1000).toISOString().slice(0, 10);
 
-// Retourne : replied, ignored, self, thread, disabled, no-rule, duplicate, ai-cap, ai-skip.
+// Retourne : replied, unverified, ignored, self, page-replied, thread, disabled, no-rule, duplicate, ai-cap, ai-skip.
 export async function handleFeedChange(env, deps, pageId, change, now) {
   const v = change && change.value;
   if (!change || change.field !== "feed" || !v || v.item !== "comment" || v.verb !== "add") return "ignored";
   if (!v.comment_id || typeof v.message !== "string" || v.message.length === 0) return "ignored";
   if (v.from && String(v.from.id) === String(pageId)) return "self";
-  if (v.parent_id && v.parent_id !== v.post_id) return "thread"; // uniquement les commentaires de premier niveau
+  if (v.page_replied === true) return "page-replied"; // la Page a deja repondu dans ce fil
+  const replyAll = env.REPLY_ALL === "on";
+  const nested = Boolean(v.parent_id && v.parent_id !== v.post_id);
+  if (nested && !replyAll) return "thread"; // mode historique : premier niveau uniquement
+  const target = nested ? String(v.root_id || v.parent_id) : String(v.comment_id);
+  const firstName = String((v.from && v.from.name) || "").trim().split(/\s+/)[0] || "";
 
   const db = env["my-page-db"];
   const page = await db
@@ -67,22 +86,59 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
   if (!claim.meta || claim.meta.changes === 0) return "duplicate";
 
   if (useAi) {
-    text = await generateReply(
-      deps.fetchFn,
-      env,
-      { instructions: page.ai_instructions, comment: v.message },
-      { sleep: deps.sleep }
-    );
-    if (!text) return "ai-skip";
+    if (replyAll) {
+      try {
+        text = await generateReplyAll(
+          deps.fetchFn,
+          env,
+          {
+            instructions: page.ai_instructions,
+            comment: v.message,
+            post: v.post_message,
+            parent: v.parent_message,
+            firstName,
+          },
+          { sleep: deps.sleep }
+        );
+      } catch (e) {
+        console.log("erreur ia", e.message);
+        text = null;
+      }
+      if (!text) text = pickFallback(); // aucun commentaire ne reste sans reponse
+    } else {
+      text = await generateReply(
+        deps.fetchFn,
+        env,
+        { instructions: page.ai_instructions, comment: v.message },
+        { sleep: deps.sleep }
+      );
+      if (!text) return "ai-skip";
+    }
   }
+  if (replyAll && nested) text = withName(text, firstName);
 
   const token = await decryptToken(env.TOKEN_KEY, page.token_enc, page.token_iv, pageId);
-  await replyToComment(deps.fetchFn, {
+  const sent = await replyToComment(deps.fetchFn, {
     version: env.GRAPH_VERSION,
-    commentId: v.comment_id,
+    commentId: target,
     message: text,
     pageToken: token,
   });
+
+  if (replyAll) {
+    const delivery = await verifyReply(deps.fetchFn, {
+      version: env.GRAPH_VERSION,
+      parentId: target,
+      replyId: sent && sent.id,
+      pageId,
+      message: text,
+      pageToken: token,
+    });
+    if (delivery !== "visible") {
+      console.log("reponse non confirmee", delivery);
+      return "unverified";
+    }
+  }
 
   await db
     .prepare(
