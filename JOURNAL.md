@@ -177,6 +177,17 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 
 ---
 
+### 2026-12-10 - Verification en reel des likes
+- `likes 2 echecs 0` puis `likes 1 echecs 0` ; likes visibles sur la Page de test.
+
+### 2026-12-10 - Reponse automatique Messenger
+- Constat : facebook-manager ne repond PAS automatiquement aux messages (lecture + file d'envoi). PLAN.md le prevoit : valide par le proprietaire.
+- Code : `messages.js` (nouveau), `sendMessage`, webhook `entry.messaging` + sondage des conversations. Colonne D1 : `ai_messages INTEGER NOT NULL DEFAULT 0`.
+- A verifier en reel : envoi, reception du webhook `messages`, et que l'identifiant du message est le meme par webhook et par sondage (sinon risque de double reponse).
+- Limites : messages texte seulement, pas d'historique transmis a l'IA.
+
+---
+
 ## 7. Regle de mise a jour (pour toute IA qui reprend)
 
 Apres CHAQUE etape ou modification :

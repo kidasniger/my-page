@@ -125,7 +125,7 @@ export async function generateReply(fetchFn, env, { instructions, comment }, opt
 }
 
 // Mode « repondre a tout » : retourne une reponse valide, ou null (l'appelant utilise alors un remerciement).
-export async function generateReplyAll(fetchFn, env, { instructions, comment, post, parent, firstName, tone, maxLen }, opts = {}) {
+export async function generateReplyAll(fetchFn, env, { instructions, comment, post, parent, firstName, tone, maxLen, private: isPrivate }, opts = {}) {
   const sleep = opts.sleep || defaultSleep;
   const user =
     `Post :\n${neutral(post, 600)}\n\n` +
@@ -135,7 +135,13 @@ export async function generateReplyAll(fetchFn, env, { instructions, comment, po
   const body = JSON.stringify({
     model: MODEL,
     messages: [
-      { role: "system", content: systemAll(tone, maxLen) + (instructions || "(aucune information particulière : n'invente rien)") },
+      {
+        role: "system",
+        content:
+          systemAll(tone, maxLen) +
+          (instructions || "(aucune information particulière : n'invente rien)") +
+          (isPrivate ? "\nIci, le « commentaire » est un MESSAGE PRIVÉ Messenger : réponds à ce message et ne parle pas de commentaire." : ""),
+      },
       { role: "user", content: user },
     ],
     max_tokens: 400,

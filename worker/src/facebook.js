@@ -115,3 +115,23 @@ export async function likeComment(fetchFn, { version, commentId, pageToken }) {
     throw new Error(`graph like ${data.error && data.error.code !== undefined ? data.error.code : "erreur"}`);
   }
 }
+
+// Reponse privee dans Messenger (fenetre de 24 h apres le message de la personne).
+export async function sendMessage(fetchFn, { version, pageId, recipientId, message, pageToken }) {
+  const res = await fetchFn(`https://graph.facebook.com/${version}/${pageId}/messages`, {
+    method: "POST",
+    body: new URLSearchParams({
+      recipient: JSON.stringify({ id: recipientId }),
+      messaging_type: "RESPONSE",
+      message: JSON.stringify({ text: message }),
+      access_token: pageToken,
+    }),
+  });
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {}
+  if (!res.ok || data.error) {
+    throw new Error(`graph messages ${data.error && data.error.code !== undefined ? data.error.code : "erreur"}`);
+  }
+}

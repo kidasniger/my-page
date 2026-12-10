@@ -9,6 +9,7 @@
 import { decryptToken } from "./crypto.js";
 import { handleFeedChange } from "./bot.js";
 import { likeComment } from "./facebook.js";
+import { pollMessages } from "./messages.js";
 import { isQuiet, quietSeconds } from "./settings.js";
 
 const GRAPH = "https://graph.facebook.com";
@@ -111,7 +112,7 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
   const results = [];
   const db = env["my-page-db"];
   const { results: pages } = await db
-    .prepare("SELECT page_id, token_enc, token_iv, quiet_start, quiet_end, tz_offset, auto_like FROM pages WHERE bot_enabled = 1 LIMIT ?1")
+    .prepare("SELECT page_id, token_enc, token_iv, quiet_start, quiet_end, tz_offset, auto_like, ai_messages FROM pages WHERE bot_enabled = 1 LIMIT ?1")
     .bind(MAX_PAGES)
     .all();
   let attempts = MAX_ATTEMPTS;
@@ -123,6 +124,15 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
     if (quiet && !p.auto_like) continue; // les likes continuent pendant le silence
     try {
       const token = await decryptToken(env.TOKEN_KEY, p.token_enc, p.token_iv, pageId);
+      // Messenger a part : une erreur ici n'arrete jamais les commentaires.
+      if (p.ai_messages && !quiet) {
+        try {
+          const sent = await pollMessages(env, deps, pageId, token, now - WINDOW_S - quietSeconds(p), now);
+          if (sent.length) console.log("messages", JSON.stringify(sent));
+        } catch (e) {
+          console.log("erreur messages", e.message);
+        }
+      }
       const likeable = p.auto_like ? [] : undefined;
       let comments = await fetchRecentComments(deps.fetchFn, {
         version: env.GRAPH_VERSION,

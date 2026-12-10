@@ -9,6 +9,7 @@ import { decryptToken } from "./crypto.js";
 import { replyToComment, verifyReply } from "./facebook.js";
 import { generateReply, generateReplyAll, pickFallback } from "./ai.js";
 import { hasBannedWord, isQuiet } from "./settings.js";
+import { handleMessage, messageFromEvent } from "./messages.js";
 
 const MAX_CHANGES = 20; // par webhook, pour rester dans le budget de temps
 const DEFAULT_AI_CAP = 50;
@@ -170,6 +171,17 @@ export async function processWebhook(env, deps, body, now) {
   if (!body || body.object !== "page" || !Array.isArray(body.entry)) return results;
   let n = 0;
   for (const entry of body.entry) {
+    for (const ev of entry.messaging || []) {
+      const msg = messageFromEvent(ev);
+      if (!msg) continue;
+      if (++n > MAX_CHANGES) return results;
+      try {
+        results.push(await handleMessage(env, deps, String(entry.id), msg, now));
+      } catch (e) {
+        console.log("erreur message", e.message);
+        results.push("error");
+      }
+    }
     for (const change of entry.changes || []) {
       if (++n > MAX_CHANGES) return results;
       try {
