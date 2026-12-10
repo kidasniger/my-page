@@ -8,6 +8,7 @@
 
 import { decryptToken } from "./crypto.js";
 import { handleFeedChange } from "./bot.js";
+import { likeComment } from "./facebook.js";
 import { isQuiet, quietSeconds } from "./settings.js";
 
 const GRAPH = "https://graph.facebook.com";
@@ -15,11 +16,14 @@ const MAX_PAGES = 5; // Pages traitees par passage (limite de sous-requetes du f
 const MAX_POSTS = 10; // publications recentes lues par Page
 const MAX_ATTEMPTS = 15; // commentaires examines par passage, toutes Pages confondues
 const MAX_REPLIES = 5; // reponses publiees par passage (chacune coute 3 sous-requetes)
+const MAX_LIKES = 3; // likes par passage (comme le bot facebook-manager)
 const WINDOW_S = 3 * 3600; // on ne regarde que les commentaires des 3 dernieres heures
 
-const FIELDS =
-  "id,message,comments.order(reverse_chronological).limit(25)" +
-  "{id,message,created_time,from{id,name},comments.limit(25){id,message,created_time,from{id,name}}}";
+// user_likes (la Page a-t-elle deja aime ?) n'est demande que si les likes sont actives.
+const fieldsFor = (likes) => {
+  const c = `id,message,created_time,from{id,name}${likes ? ",user_likes" : ""}`;
+  return `id,message,comments.order(reverse_chronological).limit(25){${c},comments.limit(25){${c}}}`;
+};
 
 function toEpoch(t) {
   if (typeof t !== "string") return NaN;
@@ -28,10 +32,10 @@ function toEpoch(t) {
 }
 
 // Les erreurs ne contiennent que le code Facebook, jamais de jeton.
-export async function fetchRecentComments(fetchFn, { version, pageId, pageToken, since }) {
+export async function fetchRecentComments(fetchFn, { version, pageId, pageToken, since, likeable }) {
   const url =
     `${GRAPH}/${version}/${pageId}/feed?` +
-    new URLSearchParams({ fields: FIELDS, limit: String(MAX_POSTS), access_token: pageToken }).toString();
+    new URLSearchParams({ fields: fieldsFor(Boolean(likeable)), limit: String(MAX_POSTS), access_token: pageToken }).toString();
   const res = await fetchFn(url);
   let data = {};
   try {
@@ -61,6 +65,12 @@ export async function fetchRecentComments(fetchFn, { version, pageId, pageToken,
     for (const root of roots) {
       const replies = root.comments && Array.isArray(root.comments.data) ? root.comments.data : [];
       const pageReplied = replies.some((r) => r.from && String(r.from.id) === String(pageId));
+      if (likeable) {
+        for (const c of [root, ...replies]) {
+          const visitor = c.id && !(c.from && String(c.from.id) === String(pageId));
+          if (visitor && toEpoch(c.created_time) >= since && c.user_likes !== true) likeable.push(c.id);
+        }
+      }
       if (!pageReplied) add(post, root, null);
       for (const r of replies) add(post, r, root);
     }
@@ -69,11 +79,39 @@ export async function fetchRecentComments(fetchFn, { version, pageId, pageToken,
   return out;
 }
 
+// Un seul essai par commentaire (processed_events), au plus MAX_LIKES par passage.
+async function likeNew(env, deps, db, pageId, pageToken, ids, now) {
+  const marks = ids.map((_, i) => `?${i + 2}`).join(",");
+  if (!marks) return;
+  const keys = ids.map((id) => `like:${id}`);
+  const { results: done } = await db
+    .prepare(`SELECT event_id FROM processed_events WHERE page_id = ?1 AND event_id IN (${marks})`)
+    .bind(pageId, ...keys)
+    .all();
+  const seen = new Set((done || []).map((r) => r.event_id));
+  let ok = 0;
+  let failed = 0;
+  for (const id of ids.filter((i) => !seen.has(`like:${i}`)).slice(0, MAX_LIKES)) {
+    await db
+      .prepare("INSERT OR IGNORE INTO processed_events (event_id, page_id, created_at) VALUES (?1, ?2, ?3)")
+      .bind(`like:${id}`, pageId, now)
+      .run();
+    try {
+      await likeComment(deps.fetchFn, { version: env.GRAPH_VERSION, commentId: id, pageToken });
+      ok++;
+    } catch (e) {
+      console.log(e.message);
+      failed++;
+    }
+  }
+  if (ok || failed) console.log("likes", ok, "echecs", failed);
+}
+
 export async function pollPages(env, deps, now, handle = handleFeedChange) {
   const results = [];
   const db = env["my-page-db"];
   const { results: pages } = await db
-    .prepare("SELECT page_id, token_enc, token_iv, quiet_start, quiet_end, tz_offset FROM pages WHERE bot_enabled = 1 LIMIT ?1")
+    .prepare("SELECT page_id, token_enc, token_iv, quiet_start, quiet_end, tz_offset, auto_like FROM pages WHERE bot_enabled = 1 LIMIT ?1")
     .bind(MAX_PAGES)
     .all();
   let attempts = MAX_ATTEMPTS;
@@ -81,16 +119,21 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
   for (const p of pages || []) {
     if (attempts <= 0 || replies <= 0) break;
     const pageId = String(p.page_id);
-    if (isQuiet(p, now)) continue;
+    const quiet = isQuiet(p, now);
+    if (quiet && !p.auto_like) continue; // les likes continuent pendant le silence
     try {
       const token = await decryptToken(env.TOKEN_KEY, p.token_enc, p.token_iv, pageId);
+      const likeable = p.auto_like ? [] : undefined;
       let comments = await fetchRecentComments(deps.fetchFn, {
         version: env.GRAPH_VERSION,
         pageId,
         pageToken: token,
         // Apres un silence, la fenetre remonte assez loin pour reprendre les commentaires en attente.
         since: now - WINDOW_S - quietSeconds(p),
+        likeable,
       });
+      if (likeable) await likeNew(env, deps, db, pageId, token, likeable, now);
+      if (quiet) continue;
       comments = comments.filter((c) => !(c.from && String(c.from.id) === pageId));
       if (comments.length === 0) continue;
 

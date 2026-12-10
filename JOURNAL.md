@@ -165,6 +165,18 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 
 ---
 
+### 2026-12-10 - Verification en reel du ton et des mots interdits
+- Deploye (commit 40e9ca5, version 37776d45), 73 tests OK.
+- Page de test (ai_tone=neutre, banned_words=arnaque) : `sondage ["replied","banned"]`. Reponse en vouvoiement ; commentaire avec le mot interdit sans reponse.
+- Heures de silence : testees seulement par les tests automatiques.
+
+### 2026-12-10 - Likes automatiques
+- Code : `likeComment` (facebook.js), `poll.js`, tests `test/likes.test.js`. Colonne D1 : `auto_like INTEGER NOT NULL DEFAULT 0`.
+- Comportement : 3 likes max par passage, un seul essai par commentaire (processed_events "like:<id>"), continue pendant le silence.
+- Suite : verifier en reel, puis Messenger.
+
+---
+
 ## 7. Regle de mise a jour (pour toute IA qui reprend)
 
 Apres CHAQUE etape ou modification :

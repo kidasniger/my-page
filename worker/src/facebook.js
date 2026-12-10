@@ -100,3 +100,18 @@ export async function verifyReply(fetchFn, { version, parentId, replyId, pageId,
   if (author !== String(pageId) || String(match.message || "").trim() !== String(message).trim()) return "unverified";
   return "visible";
 }
+
+// Aime un commentaire au nom de la Page. Ne journalise jamais l'URL ni le jeton.
+export async function likeComment(fetchFn, { version, commentId, pageToken }) {
+  const res = await fetchFn(`https://graph.facebook.com/${version}/${commentId}/likes`, {
+    method: "POST",
+    body: new URLSearchParams({ access_token: pageToken }),
+  });
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {}
+  if (!res.ok || data.error || data.success !== true) {
+    throw new Error(`graph like ${data.error && data.error.code !== undefined ? data.error.code : "erreur"}`);
+  }
+}
