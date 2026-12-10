@@ -8,6 +8,7 @@
 
 import { decryptToken } from "./crypto.js";
 import { handleFeedChange } from "./bot.js";
+import { isQuiet, quietSeconds } from "./settings.js";
 
 const GRAPH = "https://graph.facebook.com";
 const MAX_PAGES = 5; // Pages traitees par passage (limite de sous-requetes du forfait gratuit)
@@ -72,7 +73,7 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
   const results = [];
   const db = env["my-page-db"];
   const { results: pages } = await db
-    .prepare("SELECT page_id, token_enc, token_iv FROM pages WHERE bot_enabled = 1 LIMIT ?1")
+    .prepare("SELECT page_id, token_enc, token_iv, quiet_start, quiet_end, tz_offset FROM pages WHERE bot_enabled = 1 LIMIT ?1")
     .bind(MAX_PAGES)
     .all();
   let attempts = MAX_ATTEMPTS;
@@ -80,13 +81,15 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
   for (const p of pages || []) {
     if (attempts <= 0 || replies <= 0) break;
     const pageId = String(p.page_id);
+    if (isQuiet(p, now)) continue;
     try {
       const token = await decryptToken(env.TOKEN_KEY, p.token_enc, p.token_iv, pageId);
       let comments = await fetchRecentComments(deps.fetchFn, {
         version: env.GRAPH_VERSION,
         pageId,
         pageToken: token,
-        since: now - WINDOW_S,
+        // Apres un silence, la fenetre remonte assez loin pour reprendre les commentaires en attente.
+        since: now - WINDOW_S - quietSeconds(p),
       });
       comments = comments.filter((c) => !(c.from && String(c.from.id) === pageId));
       if (comments.length === 0) continue;

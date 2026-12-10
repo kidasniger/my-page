@@ -8,6 +8,7 @@
 import { decryptToken } from "./crypto.js";
 import { replyToComment, verifyReply } from "./facebook.js";
 import { generateReply, generateReplyAll, pickFallback } from "./ai.js";
+import { hasBannedWord, isQuiet } from "./settings.js";
 
 const MAX_CHANGES = 20; // par webhook, pour rester dans le budget de temps
 const DEFAULT_AI_CAP = 50;
@@ -35,7 +36,7 @@ export function withName(message, firstName, maxLen = 300) {
 
 const dayOf = (now) => new Date(now * 1000).toISOString().slice(0, 10);
 
-// Retourne : replied, unverified, ignored, self, page-replied, thread, disabled, no-rule, duplicate, ai-cap, ai-skip.
+// Retourne : replied, unverified, ignored, self, page-replied, thread, disabled, no-rule, duplicate, ai-cap, ai-skip, quiet, banned.
 export async function handleFeedChange(env, deps, pageId, change, now) {
   const v = change && change.value;
   if (!change || change.field !== "feed" || !v || v.item !== "comment" || v.verb !== "add") return "ignored";
@@ -51,17 +52,29 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
   const db = env["my-page-db"];
   const page = await db
     .prepare(
-      "SELECT uid, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap FROM pages WHERE page_id = ?1"
+      "SELECT uid, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, " +
+        "ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset FROM pages WHERE page_id = ?1"
     )
     .bind(pageId)
     .first();
   if (!page || !page.bot_enabled) return "disabled";
+  // Silence : rien n'est reserve, le sondage reprendra le commentaire a la fin de la plage.
+  if (isQuiet(page, now)) return "quiet";
 
   const { results: rules } = await db
     .prepare("SELECT id, keyword, reply, active FROM rules WHERE page_id = ?1 AND uid = ?2 AND active = 1 ORDER BY id")
     .bind(pageId, page.uid)
     .all();
   const rule = matchRule(rules || [], v.message);
+
+  // Mot interdit : aucune reponse automatique (les regles a mots-cles restent prioritaires).
+  if (!rule && hasBannedWord(page.banned_words, v.message)) {
+    await db
+      .prepare("INSERT OR IGNORE INTO processed_events (event_id, page_id, created_at) VALUES (?1, ?2, ?3)")
+      .bind(v.comment_id, pageId, now)
+      .run();
+    return "banned";
+  }
 
   const day = dayOf(now);
   let text = rule ? rule.reply : null;
@@ -97,6 +110,8 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
             post: v.post_message,
             parent: v.parent_message,
             firstName,
+            tone: page.ai_tone,
+            maxLen: page.ai_max_len,
           },
           { sleep: deps.sleep }
         );

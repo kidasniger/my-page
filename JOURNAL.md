@@ -94,7 +94,7 @@ A surveiller :
 6. Archiver (pas supprimer) facebook-manager ; supprimer l'ancienne app Meta "My Page" ; renommer "KI DAS Manager" en "My Page".
 7. Cote appli Flutter : ecrans de reglages (bot, regles, IA, statistiques) relies au Worker avec connexion Firebase. L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker.
 
-Reglages prevus dans D1 (SQL pas encore execute) :
+Reglages ajoutes dans D1 (SQL execute le 2026-12-09) :
 `ALTER TABLE pages ADD COLUMN` : ai_tone TEXT NOT NULL DEFAULT 'chaleureux', ai_max_len INTEGER NOT NULL DEFAULT 200, banned_words TEXT NOT NULL DEFAULT '', quiet_start INTEGER, quiet_end INTEGER, tz_offset INTEGER NOT NULL DEFAULT 1.
 
 ---
@@ -154,6 +154,14 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Cause trouvee : le champ `feed` etait "Desabonne(e)" dans Webhooks > Page (l'enregistrement de l'URL n'abonne a aucun champ ; le bouton Test marche meme sans abonnement). Interrupteur S'abonner active ensuite.
 - Resultat : commentaire de test n.4 traite en moins d'une minute ; un POST /webhook reel est arrive a 22:36:41 (ignored). Preuve complete du temps reel non obtenue.
 - Observation : erreur IA 429 une fois (remerciement de remplacement publie).
+
+---
+
+### 2026-12-10 - Ton, longueur, mots interdits, heures de silence
+- Fait : 6 colonnes ajoutees dans D1 (SQL ci-dessus). Code : `worker/src/settings.js` (nouveau), `ai.js`, `bot.js`, `poll.js`, tests `test/settings.test.js`.
+- Valeurs : ai_tone = chaleureux | neutre | direct ; ai_max_len = 80 a 450 ; banned_words = liste separee par des virgules ; quiet_start / quiet_end = heures 0 a 23 (NULL = pas de silence) ; tz_offset = 1 (Niger).
+- Comportement : pendant le silence, les commentaires attendent puis sont repris par le sondage. Un commentaire avec mot interdit n'a pas de reponse automatique (la file "a traiter" reste a porter).
+- Suite : verifier en reel, puis likes automatiques.
 
 ---
 
