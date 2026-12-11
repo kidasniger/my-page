@@ -16,6 +16,7 @@ AUCUN secret ici : jamais de jeton, cle API, mot de passe ou cle secrete (depot 
 - Ne rien publier ni deployer sans le dire au proprietaire.
 - Lire un fichier avant de le modifier. Pour modifier un fichier existant : sauvegarde dans le dossier personnel, remplacement verifie (le texte a remplacer doit exister exactement 1 fois), puis `git diff` et `node --test`.
 - Dire clairement s'il faut commit / push / deployer. Utiliser `git pull --rebase` avant `git push` (JOURNAL.md et tools/ sont aussi modifies directement sur GitHub par l'assistant).
+- AVANT tout push par l'assistant : relire `list_commits` de main ET le contenu actuel des fichiers a modifier (voir l'incident du 2026-12-11). Ne jamais pousser un fichier complet construit a partir d'une ancienne lecture.
 
 ## 2. Le projet
 
@@ -24,10 +25,10 @@ Appli Android (Flutter) + Worker Cloudflare + base D1 + Firebase (projet "my-pag
 - Depot : github.com/kidasniger/my-page (dossier `worker/`). Local : `C:\Users\kidas\my-page\worker`.
 - Worker : https://my-page-worker.aboubacarsidikmoussagarba8720.workers.dev (nom : my-page-worker).
 - Routes : GET/POST `/webhook` (signature X-Hub-Signature-256 verifiee, 403 sinon), `GET /pages/connect` (en-tete `Authorization: Bearer <jeton Firebase>`, renvoie `{url}`, PAS de CORS), `/auth/facebook/callback`, `/pages`, `/privacy`.
-- Fichiers `worker/src/` : index.js (fetch + scheduled), bot.js (handleFeedChange, processWebhook, withName), poll.js (sondage Cron), ai.js (Z.ai GLM-4.7-Flash), facebook.js (Graph API), crypto.js (jetons de Page chiffres AES-GCM), connect.js, firebase.js, state.js, privacy.js.
+- Fichiers `worker/src/` : index.js (fetch + scheduled), bot.js (handleFeedChange, processWebhook, withName), poll.js (sondage Cron, likes), messages.js (Messenger), settings.js (mots interdits, heures de silence), ai.js (Z.ai GLM-4.7-Flash), facebook.js (Graph API), crypto.js (jetons de Page chiffres AES-GCM), connect.js, firebase.js, state.js, privacy.js.
 - `tools/connect.html` : page locale de connexion Firebase (Google), copie le jeton dans le presse-papiers sans l'afficher (voir procedure ci-dessous).
-- Tests : `node --test` dans `worker/` (69 tests, tous OK au 2026-12-09).
-- D1 "my-page-db" : tables `users`, `pages` (uid, page_id, name, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, created_at), `rules` (uid, page_id, keyword, reply, active), `stats_daily`, `processed_events` (event_id, page_id, created_at = anti-doublon).
+- Tests : `node --test` dans `worker/` (79 tests, tous OK au 2026-12-11).
+- D1 "my-page-db" : tables `users`, `pages` (uid, page_id, name, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset, auto_like, ai_messages, created_at), `rules` (uid, page_id, keyword, reply, active), `stats_daily`, `processed_events` (event_id, page_id, created_at = anti-doublon).
 - Secrets Cloudflare (noms seulement) : VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY, STATE_KEY, META_APP_ID, ZAI_API_KEY.
 - Variables `wrangler.toml` : FIREBASE_PROJECT_ID, PUBLIC_URL, FB_CONFIG_ID=1917775029603328, GRAPH_VERSION=v27.0, REPLY_ALL=on.
 - Cron : `* * * * *` (toutes les minutes).
@@ -67,21 +68,24 @@ Depot kidasniger/facebook-manager (Python, GitHub Actions, workflow glm-live.yml
 
 ---
 
-## 4. Etat actuel (mis a jour le 2026-12-09, 22h40)
+## 4. Etat actuel (mis a jour le 2026-12-11, 21h50)
 
 Fonctionne :
-- Worker deploye (version 77956930), branche sur l'app Meta publiee "KI DAS Manager" (META_APP_ID, META_APP_SECRET, VERIFY_TOKEN mis a jour, FB_CONFIG_ID=1917775029603328).
+- Worker deploye, branche sur l'app Meta publiee "KI DAS Manager" (META_APP_ID, META_APP_SECRET, VERIFY_TOKEN mis a jour, FB_CONFIG_ID=1917775029603328). Derniere version deployee connue : 37776d45 (2026-12-10) ; les likes et Messenger ont ete testes en reel par le proprietaire ensuite.
 - Mode REPLY_ALL=on : reponse a tous les commentaires et sous-reponses, prenom (sans doublon), contexte, remerciement de remplacement, verification de visibilite, "page_replied". Les regles a mots-cles restent prioritaires.
-- Page de test "My Page" (page_id 1489320644265977) : bot_enabled=1, ai_enabled=1, ai_daily_cap=1000, regle "prix". Reconnectee via "KI DAS Manager" le 2026-12-09 22:20 (jeton remis a jour). Plusieurs commentaires de test de Ki Das ont recu une reponse en moins d'une minute (traites par le sondage Cron).
-- Webhook "KI DAS Manager" (produit Page) : URL de rappel = `/webhook`, champ `feed` v27.0 ABONNE (il etait reste "Desabonne" apres l'enregistrement de l'URL : il faut activer l'interrupteur S'abonner et le verifier). Un premier vrai POST /webhook est arrive a 22:36:41 (classe "ignored", normal pour un evenement qui n'est pas un nouveau commentaire).
-- Page reelle "Aboubacar Sidik" (page_id 1330840526788040) : AJOUTEE dans D1 le 2026-12-09 21:05 par erreur (cochee dans la fenetre Facebook), bot_enabled=0, ai_enabled=0. Elle reste gerer par facebook-manager. NE PAS l'activer avant d'avoir arrete facebook-manager.
+- Reglages par Page : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger (voir rapports du 2026-12-10).
+- Page de test "My Page" (page_id 1489320644265977) : bot_enabled=1, ai_enabled=1, ai_daily_cap=1000, regle "prix".
+- Webhook "KI DAS Manager" (produit Page) : URL de rappel = `/webhook`, champ `feed` v27.0 ABONNE (il etait reste "Desabonne" apres l'enregistrement de l'URL : il faut activer l'interrupteur S'abonner et le verifier).
+- Page reelle "Aboubacar Sidik" (page_id 1330840526788040) : dans D1 avec bot_enabled=0, ai_enabled=0. Elle reste geree par facebook-manager. NE PAS l'activer avant d'avoir arrete facebook-manager.
+- Depot : main = commit 4a8d089 (revert de d20cadf) + ce journal.
 
 Apps Meta :
-- "KI DAS Manager" : "Publiee". Seul role : Ki Das (Admin). Configuration Facebook Login for Business "Gestion des Pages" identifiant 1917775029603328 (variante General, token d'acces utilisateur, 8 autorisations : pages_manage_engagement, pages_manage_metadata, pages_manage_posts, pages_messaging, pages_read_engagement, pages_read_user_content, pages_show_list, read_insights). URI de redirection OAuth du Worker ajoutee et validee en reel (la connexion a abouti).
+- "KI DAS Manager" : "Publiee". Seul role : Ki Das (Admin). Configuration Facebook Login for Business "Gestion des Pages" identifiant 1917775029603328 (variante General, token d'acces utilisateur, 8 autorisations : pages_manage_engagement, pages_manage_metadata, pages_manage_posts, pages_messaging, pages_read_engagement, pages_read_user_content, pages_show_list, read_insights). URI de redirection OAuth du Worker ajoutee et validee en reel.
 - "My Page" (identifiant 1136319609314042) : "Non publiee", bouton Publier grise (verification de l'entreprise). Configuration 2996441547421220. A supprimer a la fin de la migration.
 
 A surveiller :
-- Temps reel : on n'a pas encore prouve qu'un commentaire arrive par webhook avant le sondage (le sondage traite le commentaire en moins d'une minute dans tous les cas). Pas bloquant : les deux se completent (anti-doublon par processed_events).
+- Temps reel : pas encore prouve qu'un commentaire arrive par webhook avant le sondage. Pas bloquant (anti-doublon par processed_events).
+- Messenger : verifier que l'identifiant de message est le meme par webhook et par sondage (risque de double reponse).
 - Erreurs 429 de Z.ai.
 
 ## 5. Plan de migration (rien n'est supprime avant la fin)
@@ -89,13 +93,13 @@ A surveiller :
 1. FAIT : configuration Facebook Login for Business creee dans "KI DAS Manager".
 2. FAIT : URI de redirection OAuth, webhook (produit Page, feed abonne), secrets, FB_CONFIG_ID deploye.
 3. FAIT : Page de test reconnectee via la nouvelle app, reponses IA validees.
-4. A FAIRE : porter les fonctions restantes de facebook-manager dans le Worker : likes automatiques, Messenger (s'abonner aussi au champ messages cote Meta), heures de silence, mots interdits, ton et longueur, file "a traiter", pause selon le quota Facebook (en-tetes X-Business-Use-Case-Usage), publications programmees. Commencer par les colonnes D1 (SQL ci-dessous).
+4. FAIT : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger. RESTE : file "a traiter" (les commentaires a mot interdit sont aujourd'hui seulement ignores), pause selon le quota Facebook (en-tetes X-Business-Use-Case-Usage), publications programmees.
 5. Basculer la vraie Page : desactiver d'abord le workflow glm-live.yml, puis mettre bot_enabled=1 sur la ligne de la Page reelle (jamais les deux bots en meme temps).
 6. Archiver (pas supprimer) facebook-manager ; supprimer l'ancienne app Meta "My Page" ; renommer "KI DAS Manager" en "My Page".
 7. Cote appli Flutter : ecrans de reglages (bot, regles, IA, statistiques) relies au Worker avec connexion Firebase. L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker.
 
 Reglages ajoutes dans D1 (SQL execute le 2026-12-09) :
-`ALTER TABLE pages ADD COLUMN` : ai_tone TEXT NOT NULL DEFAULT 'chaleureux', ai_max_len INTEGER NOT NULL DEFAULT 200, banned_words TEXT NOT NULL DEFAULT '', quiet_start INTEGER, quiet_end INTEGER, tz_offset INTEGER NOT NULL DEFAULT 1.
+`ALTER TABLE pages ADD COLUMN` : ai_tone TEXT NOT NULL DEFAULT 'chaleureux', ai_max_len INTEGER NOT NULL DEFAULT 200, banned_words TEXT NOT NULL DEFAULT '', quiet_start INTEGER, quiet_end INTEGER, tz_offset INTEGER NOT NULL DEFAULT 1. Puis auto_like et ai_messages (INTEGER NOT NULL DEFAULT 0), ajoutes par le proprietaire le 2026-12-10.
 
 ---
 
@@ -185,6 +189,17 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Code : `messages.js` (nouveau), `sendMessage`, webhook `entry.messaging` + sondage des conversations. Colonne D1 : `ai_messages INTEGER NOT NULL DEFAULT 0`.
 - A verifier en reel : envoi, reception du webhook `messages`, et que l'identifiant du message est le meme par webhook et par sondage (sinon risque de double reponse).
 - Limites : messages texte seulement, pas d'historique transmis a l'IA.
+- Resultat (2026-12-11, dit par le proprietaire) : messages et likes testes et fonctionnels.
+
+---
+
+### 2026-12-11 - INCIDENT : commit d20cadf de l'assistant, annule
+- Ce qui s'est passe : l'assistant (IA) a ecrit sa propre version de ton / longueur / mots interdits / file "a traiter" et l'a poussee en un seul commit (d20cadf, 20:24 UTC) SANS relire l'etat de main. Le proprietaire avait deja pousse le 2026-12-10 les commits 40e9ca5 (reglages), b98cbb1 (likes) et 5d729c3 (Messenger). Le commit d20cadf a donc ecrase `worker/src/ai.js`, `worker/src/bot.js` et `worker/test/settings.test.js` et ajoute un `worker/migrations/0003_settings.sql` inutile.
+- Detection : le `git pull` du proprietaire avait echoue (reseau) alors que ses 79 tests locaux passaient ; l'assistant a compare avec `list_commits`.
+- Reparation : `git pull; git revert d20cadf --no-edit; git push` (commit 4a8d089). Resultat : 79 tests OK, travail du proprietaire intact (aucune perte, tout etait dans l'historique et en local). Rien n'avait ete deploye depuis d20cadf.
+- Colonnes D1 : les 6 colonnes de reglages correspondent a celles du code du proprietaire ; `auto_like` et `ai_messages` existaient deja (ajoutees par le proprietaire).
+- Lecon / regle : avant tout push, relire `list_commits` et les fichiers concernes sur main ; preferer de petites modifications ciblees ; ne jamais supposer l'etat du depot ni des colonnes D1 (verifier avec le proprietaire ou `PRAGMA table_info(pages)`).
+- Suite : file "a traiter" (mots interdits), pause selon le quota Facebook, publications programmees, puis bascule de la vraie Page.
 
 ---
 
