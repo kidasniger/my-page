@@ -1,15 +1,13 @@
 // Traitement des webhooks Facebook : reponse automatique aux commentaires.
-// Ordre : regle par mots-cles d'abord ; sinon IA si activee sur la Page (avec plafond par jour).
-// Toute lecture de regles est filtree par uid ET page_id.
+// Ordre : mots interdits (file « a traiter »), puis regle par mots-cles ; sinon IA si activee sur la Page
+// (avec plafond par jour). Toute lecture de regles est filtree par uid ET page_id.
 // Avec REPLY_ALL=on, meme fonctionnement que le bot facebook-manager : tous les niveaux de
 // commentaires, reponse toujours publiee sous le commentaire racine (prenom ajoute pour une
 // sous-reponse), remerciement de remplacement si l'IA est invalide, verification de visibilite.
 
 import { decryptToken } from "./crypto.js";
 import { replyToComment, verifyReply } from "./facebook.js";
-import { generateReply, generateReplyAll, pickFallback } from "./ai.js";
-import { hasBannedWord, isQuiet } from "./settings.js";
-import { handleMessage, messageFromEvent } from "./messages.js";
+import { generateReply, generateReplyAll, pickFallback, replyMaxLen } from "./ai.js";
 
 const MAX_CHANGES = 20; // par webhook, pour rester dans le budget de temps
 const DEFAULT_AI_CAP = 50;
@@ -35,9 +33,24 @@ export function withName(message, firstName, maxLen = 300) {
   return candidate.length <= maxLen ? candidate : message;
 }
 
+// Texte sans accents ni majuscules (comparaison des mots interdits, comme sans_accents du bot).
+const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// Premier mot ou expression interdit present dans le texte, ou null. `words` : un mot ou une
+// expression par ligne (le point-virgule separe aussi). Un mot d'un seul caractere est ignore.
+export function bannedWord(text, words) {
+  if (typeof words !== "string" || !words.trim()) return null;
+  const t = fold(text);
+  for (const raw of words.split(/[\r\n;]+/)) {
+    const w = fold(raw).trim();
+    if (w.length >= 2 && t.includes(w)) return raw.trim();
+  }
+  return null;
+}
+
 const dayOf = (now) => new Date(now * 1000).toISOString().slice(0, 10);
 
-// Retourne : replied, unverified, ignored, self, page-replied, thread, disabled, no-rule, duplicate, ai-cap, ai-skip, quiet, banned.
+// Retourne : replied, unverified, blocked, ignored, self, page-replied, thread, disabled, no-rule, duplicate, ai-cap, ai-skip.
 export async function handleFeedChange(env, deps, pageId, change, now) {
   const v = change && change.value;
   if (!change || change.field !== "feed" || !v || v.item !== "comment" || v.verb !== "add") return "ignored";
@@ -54,28 +67,35 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
   const page = await db
     .prepare(
       "SELECT uid, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, " +
-        "ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset FROM pages WHERE page_id = ?1"
+        "ai_tone, ai_max_len, banned_words FROM pages WHERE page_id = ?1"
     )
     .bind(pageId)
     .first();
   if (!page || !page.bot_enabled) return "disabled";
-  // Silence : rien n'est reserve, le sondage reprendra le commentaire a la fin de la plage.
-  if (isQuiet(page, now)) return "quiet";
+
+  // Mot interdit reglé pour la Page : aucune reponse automatique, le commentaire va dans « a traiter ».
+  // L'evenement est aussi marque comme traite pour que le sondage ne le relise pas a chaque passage.
+  const blocked = bannedWord(v.message, page.banned_words);
+  if (blocked) {
+    await db
+      .prepare(
+        "INSERT OR IGNORE INTO a_traiter (uid, page_id, comment_id, message, reason, created_at) " +
+          "VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+      )
+      .bind(page.uid, pageId, v.comment_id, v.message.slice(0, 300), `mot interdit : ${blocked}`.slice(0, 120), now)
+      .run();
+    await db
+      .prepare("INSERT OR IGNORE INTO processed_events (event_id, page_id, created_at) VALUES (?1, ?2, ?3)")
+      .bind(v.comment_id, pageId, now)
+      .run();
+    return "blocked";
+  }
 
   const { results: rules } = await db
     .prepare("SELECT id, keyword, reply, active FROM rules WHERE page_id = ?1 AND uid = ?2 AND active = 1 ORDER BY id")
     .bind(pageId, page.uid)
     .all();
   const rule = matchRule(rules || [], v.message);
-
-  // Mot interdit : aucune reponse automatique (les regles a mots-cles restent prioritaires).
-  if (!rule && hasBannedWord(page.banned_words, v.message)) {
-    await db
-      .prepare("INSERT OR IGNORE INTO processed_events (event_id, page_id, created_at) VALUES (?1, ?2, ?3)")
-      .bind(v.comment_id, pageId, now)
-      .run();
-    return "banned";
-  }
 
   const day = dayOf(now);
   let text = rule ? rule.reply : null;
@@ -131,7 +151,7 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
       if (!text) return "ai-skip";
     }
   }
-  if (replyAll && nested) text = withName(text, firstName);
+  if (replyAll && nested) text = withName(text, firstName, replyMaxLen(page.ai_max_len) + 20);
 
   const token = await decryptToken(env.TOKEN_KEY, page.token_enc, page.token_iv, pageId);
   const sent = await replyToComment(deps.fetchFn, {
@@ -171,17 +191,6 @@ export async function processWebhook(env, deps, body, now) {
   if (!body || body.object !== "page" || !Array.isArray(body.entry)) return results;
   let n = 0;
   for (const entry of body.entry) {
-    for (const ev of entry.messaging || []) {
-      const msg = messageFromEvent(ev);
-      if (!msg) continue;
-      if (++n > MAX_CHANGES) return results;
-      try {
-        results.push(await handleMessage(env, deps, String(entry.id), msg, now));
-      } catch (e) {
-        console.log("erreur message", e.message);
-        results.push("error");
-      }
-    }
     for (const change of entry.changes || []) {
       if (++n > MAX_CHANGES) return results;
       try {
