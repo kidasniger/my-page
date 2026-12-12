@@ -11,6 +11,7 @@ import { handleFeedChange } from "./bot.js";
 import { likeComment } from "./facebook.js";
 import { pollMessages } from "./messages.js";
 import { isQuiet, quietSeconds } from "./settings.js";
+import { readUsage, pauseAfterUsage, pauseAfterError, setPause } from "./quota.js";
 
 const GRAPH = "https://graph.facebook.com";
 const MAX_PAGES = 5; // Pages traitees par passage (limite de sous-requetes du forfait gratuit)
@@ -33,11 +34,12 @@ function toEpoch(t) {
 }
 
 // Les erreurs ne contiennent que le code Facebook, jamais de jeton.
-export async function fetchRecentComments(fetchFn, { version, pageId, pageToken, since, likeable }) {
+export async function fetchRecentComments(fetchFn, { version, pageId, pageToken, since, likeable, onUsage }) {
   const url =
     `${GRAPH}/${version}/${pageId}/feed?` +
     new URLSearchParams({ fields: fieldsFor(Boolean(likeable)), limit: String(MAX_POSTS), access_token: pageToken }).toString();
   const res = await fetchFn(url);
+  if (onUsage) onUsage(readUsage(res));
   let data = {};
   try {
     data = await res.json();
@@ -112,7 +114,7 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
   const results = [];
   const db = env["my-page-db"];
   const { results: pages } = await db
-    .prepare("SELECT page_id, token_enc, token_iv, quiet_start, quiet_end, tz_offset, auto_like, ai_messages FROM pages WHERE bot_enabled = 1 LIMIT ?1")
+    .prepare("SELECT page_id, token_enc, token_iv, quiet_start, quiet_end, tz_offset, auto_like, ai_messages, paused_until FROM pages WHERE bot_enabled = 1 LIMIT ?1")
     .bind(MAX_PAGES)
     .all();
   let attempts = MAX_ATTEMPTS;
@@ -120,6 +122,7 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
   for (const p of pages || []) {
     if (attempts <= 0 || replies <= 0) break;
     const pageId = String(p.page_id);
+    if (p.paused_until && p.paused_until > now) continue; // pause selon le quota Facebook
     const quiet = isQuiet(p, now);
     if (quiet && !p.auto_like) continue; // les likes continuent pendant le silence
     try {
@@ -134,6 +137,7 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
         }
       }
       const likeable = p.auto_like ? [] : undefined;
+      let usage = null;
       let comments = await fetchRecentComments(deps.fetchFn, {
         version: env.GRAPH_VERSION,
         pageId,
@@ -141,7 +145,12 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
         // Apres un silence, la fenetre remonte assez loin pour reprendre les commentaires en attente.
         since: now - WINDOW_S - quietSeconds(p),
         likeable,
+        onUsage: (u) => {
+          usage = u;
+        },
       });
+      const waitUsage = pauseAfterUsage(usage);
+      if (waitUsage) await setPause(db, pageId, now + waitUsage);
       if (likeable) await likeNew(env, deps, db, pageId, token, likeable, now);
       if (quiet) continue;
       comments = comments.filter((c) => !(c.from && String(c.from.id) === pageId));
@@ -180,11 +189,19 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
           if (r === "replied" || r === "unverified") replies--;
         } catch (e) {
           console.log("erreur traitement sondage", e.message);
+          const waitReply = pauseAfterError(e.message);
+          if (waitReply) {
+            await setPause(db, pageId, now + waitReply);
+            results.push("error");
+            break;
+          }
           results.push("error");
         }
       }
     } catch (e) {
       console.log("erreur sondage Page", pageId, e.message);
+      const waitErr = pauseAfterError(e.message);
+      if (waitErr) await setPause(db, pageId, now + waitErr);
       results.push("error");
     }
   }
