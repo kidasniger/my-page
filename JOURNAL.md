@@ -17,7 +17,9 @@ AUCUN secret ici : jamais de jeton, cle API, mot de passe ou cle secrete (depot 
 - Lire un fichier avant de le modifier. Pour modifier un fichier existant : sauvegarde (D:\Projets\backup-my-page-...), script Node (Python n'est PAS installe sur le PC) qui verifie que chaque texte a remplacer existe exactement 1 fois (et gere LF/CRLF) avant d'ecrire, puis `git diff --stat` et `node --test`.
 - Dire clairement s'il faut commit / push / deployer. Utiliser `git pull --rebase` avant `git push` (JOURNAL.md et tools/ sont aussi modifies directement sur GitHub par l'assistant).
 - AVANT tout push par l'assistant : relire `list_commits` de main ET le contenu actuel des fichiers a modifier (voir l'incident du 2026-12-11). Ne jamais pousser un fichier complet construit a partir d'une ancienne lecture.
+- Message de commit : terminer par la ligne de coauteur de l'assistant utilise (`Co-Authored-By: <assistant> <noreply@anthropic.com>`).
 - Sous PowerShell, filtrer la sortie de `node --test` avec `Select-String -Pattern "tests |pass |fail "` (les caracteres speciaux sont deformes).
+- Exigence du proprietaire : l'utilisateur se connecte avec Google et tout est automatique. Aucune copie de jeton, aucun serveur local dans l'appli publique : l'appli Flutter recupere elle-meme le jeton Firebase a la connexion Google. Ne plus proposer de CORS ni de bouton de test dans `tools/connect.html` (decision du 2026-12-12).
 
 ## 2. Le projet
 
@@ -25,14 +27,14 @@ Appli Android (Flutter) + Worker Cloudflare + base D1 + Firebase (projet "my-pag
 
 - Depot : github.com/kidasniger/my-page (dossier `worker/`). Local : `D:\Projets\my-page\worker` (le PC a ete reinstalle le 2026-12-12 ; avant : `C:\Users\kidas\my-page`).
 - Worker : https://my-page-worker.aboubacarsidikmoussagarba8720.workers.dev (nom : my-page-worker). Compte Cloudflare : celui de l'adresse en `...moussagarba8720@gmail.com` (PAS l'autre adresse sans 8720, ou le Worker n'existe pas).
-- Routes : GET/POST `/webhook` (signature X-Hub-Signature-256 verifiee, 403 sinon), `GET /pages/connect` (en-tete `Authorization: Bearer <jeton Firebase>`, renvoie `{url}`, PAS de CORS), `/auth/facebook/callback`, `/pages`, `GET /a-traiter` (jeton Firebase, liste la file "a traiter" de l'utilisateur), `/privacy`.
-- Fichiers `worker/src/` : index.js (fetch + scheduled), bot.js (handleFeedChange, processWebhook, withName), poll.js (sondage Cron, likes), messages.js (Messenger), settings.js (mots interdits, heures de silence), queue.js (file "a traiter"), quota.js (pause selon le quota Facebook), ai.js (Z.ai GLM-4.7-Flash), facebook.js (Graph API), crypto.js (jetons de Page chiffres AES-GCM), connect.js, firebase.js, state.js, privacy.js.
-- `tools/connect.html` : page locale de connexion Firebase (Google), copie le jeton dans le presse-papiers sans l'afficher (voir procedure ci-dessous).
-- Tests : `node --test` dans `worker/` (87 tests, tous OK au 2026-12-12).
-- D1 "my-page-db" : tables `users`, `pages` (uid, page_id, name, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset, auto_like, ai_messages, paused_until, created_at), `rules` (uid, page_id, keyword, reply, active), `stats_daily`, `processed_events` (event_id, page_id, created_at = anti-doublon), `a_traiter` (uid, page_id, kind comment|message, item_id, message, reason, done, created_at ; UNIQUE page_id+item_id).
+- Routes : GET/POST `/webhook` (signature X-Hub-Signature-256 verifiee, 403 sinon), `GET /pages/connect` (en-tete `Authorization: Bearer <jeton Firebase>`, renvoie `{url}`), `/auth/facebook/callback`, `/pages`, `GET /a-traiter` (jeton Firebase, liste la file "a traiter" de l'utilisateur), `POST /posts` (jeton Firebase ; corps JSON `page_id`, `message`, `publish_at` en secondes Unix), `GET /posts` (liste, 100 max), `DELETE /posts/<id>` (annule un post encore en attente), `/privacy`. Aucun CORS, et c'est voulu : l'appli mobile n'en a pas besoin.
+- Fichiers `worker/src/` : index.js (fetch + scheduled), bot.js (handleFeedChange, processWebhook, withName), poll.js (sondage Cron, likes), messages.js (Messenger), settings.js (mots interdits, heures de silence), queue.js (file "a traiter"), quota.js (pause selon le quota Facebook), posts.js (publications programmees), ai.js (Z.ai GLM-4.7-Flash), facebook.js (Graph API), crypto.js (jetons de Page chiffres AES-GCM), connect.js, firebase.js, state.js, privacy.js.
+- `tools/connect.html` : page locale PROVISOIRE de connexion Firebase (Google), copie le jeton dans le presse-papiers sans l'afficher (voir procedure ci-dessous). Elle disparaitra quand l'appli Flutter fera la connexion Google et la connexion des Pages.
+- Tests : `node --test` dans `worker/` (94 tests, tous OK au 2026-12-12).
+- D1 "my-page-db" : tables `users`, `pages` (uid, page_id, name, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset, auto_like, ai_messages, paused_until, created_at), `rules` (uid, page_id, keyword, reply, active), `stats_daily`, `processed_events` (event_id, page_id, created_at = anti-doublon), `a_traiter` (uid, page_id, kind comment|message, item_id, message, reason, done, created_at ; UNIQUE page_id+item_id), `scheduled_posts` (id, uid, page_id, message, publish_at, status pending|publishing|published|error|missed|cancelled, source, post_id, error, created_at, published_at). L'ancienne table vide `scheduled_posts_old` (mauvaises colonnes) est a supprimer plus tard.
 - Secrets Cloudflare (noms seulement) : VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY, STATE_KEY, META_APP_ID, ZAI_API_KEY.
 - Variables `wrangler.toml` : FIREBASE_PROJECT_ID, PUBLIC_URL, FB_CONFIG_ID=1917775029603328, GRAPH_VERSION=v27.0, REPLY_ALL=on.
-- Cron : `* * * * *` (toutes les minutes).
+- Cron : `* * * * *` (toutes les minutes) : sondage des commentaires et messages, puis publication des posts programmes arrives a echeance.
 
 ### Deploiement en une commande
 
@@ -47,7 +49,7 @@ Repondre Y a la difference de configuration. Les migrations D1 ont ete appliquee
 
 Installer Git et Node ; `git config --global --add safe.directory D:/Projets/my-page` (erreur "dubious ownership") ; `npx wrangler login` avec le BON compte Cloudflare (verifier avec `npx wrangler deployments list --name my-page-worker`). Les secrets restent chez Cloudflare.
 
-### Procedure : connecter / reconnecter une Page
+### Procedure : connecter / reconnecter une Page (provisoire, en attendant l'appli Flutter)
 
 1. `cd D:\Projets\my-page; git pull; npx serve tools -l 5173` (repondre y a l'installation de serve).
 2. Ouvrir http://localhost:5173/connect.html, "Se connecter avec Google" (TOUJOURS le meme compte Google, sinon le Worker ignore les Pages deja rattachees a un autre uid), puis "Copier mon jeton". Arreter serve avec Ctrl+C.
@@ -57,9 +59,11 @@ $u = (Invoke-RestMethod "https://my-page-worker.aboubacarsidikmoussagarba8720.wo
 ```
 4. Dans la fenetre Facebook, cocher UNIQUEMENT la Page voulue. Le callback affiche "Pages connectees : X. Ignorees : Y." Les nouvelles Pages sont ajoutees avec bot_enabled=0. Abonnement aux champs `feed,messages,messaging_postbacks`.
 
+Note (2026-12-12) : cette copie du jeton vers PowerShell a echoue plusieurs fois sur le PC reinstalle (longueur 0 puis 1, reponse 401). Raison de plus pour la remplacer par l'appli Flutter.
+
 ### Bot de reference
 
-Depot kidasniger/facebook-manager (Python, GitHub Actions, workflow glm-live.yml, scripts/glm_boucle.py, glm_manager.py, comment_store.py). Boucle de 60 s : repond a CHAQUE commentaire avec GLM, sous le commentaire racine (prenom ajoute pour une sous-reponse), verifie que la reponse est visible, anti-doublons, ne repond jamais a la Page elle-meme, reponse de remplacement si l'IA est invalide, ton/longueur reglables, mots interdits, heures de silence, likes automatiques, file "a traiter", pause selon le quota Facebook, publications programmees. My Page doit avoir le MEME fonctionnement (Messenger automatique en plus, absent du bot de reference).
+Depot kidasniger/facebook-manager (Python, GitHub Actions, workflow glm-live.yml, scripts/glm_boucle.py, glm_manager.py, comment_store.py). Boucle de 60 s : repond a CHAQUE commentaire avec GLM, sous le commentaire racine (prenom ajoute pour une sous-reponse), verifie que la reponse est visible, anti-doublons, ne repond jamais a la Page elle-meme, reponse de remplacement si l'IA est invalide, ton/longueur reglables, mots interdits, heures de silence, likes automatiques, file "a traiter", pause selon le quota Facebook, publications programmees et generation de posts par l'IA. My Page doit avoir le MEME fonctionnement (Messenger automatique en plus, absent du bot de reference).
 
 ## 3. Limites connues
 
@@ -71,15 +75,17 @@ Depot kidasniger/facebook-manager (Python, GitHub Actions, workflow glm-live.yml
 - Ne JAMAIS connecter la meme Page a My Page ET a facebook-manager avec bot_enabled=1 (double reponse).
 - IA : Z.ai peut repondre 429 (trop de requetes) ; le Worker retente une fois puis publie un remerciement de remplacement. Cause probable (non confirmee) : meme compte Z.ai utilise en parallele par facebook-manager.
 - Pause quota : la pause est par Page (pages.paused_until), lue dans les en-tetes X-Business-Use-Case-Usage / X-App-Usage de la lecture du fil ; seuils 50 % (saute une passe), 75 % (5 min), 90 % (15 min) ; erreurs de limite (4, 17, 32, 613, 80000-80014) : au moins 5 min ; code 368 : 30 min. Messenger n'a pas de pause propre.
+- Publications programmees : message de 1 a 5000 caracteres ; heure au plus 90 jours a l'avance ; un post en retard de plus de 6 h passe en "missed" ; 3 publications au maximum par passage du Cron ; une Page n'est publiee que si bot_enabled=1 et si elle n'est pas en pause quota.
 
 ---
 
-## 4. Etat actuel (mis a jour le 2026-12-12, 20h10)
+## 4. Etat actuel (mis a jour le 2026-12-12, soir)
 
 Fonctionne :
-- Worker deploye (version 16abffcf, commit fca52b5), branche sur l'app Meta publiee "KI DAS Manager" (META_APP_ID, META_APP_SECRET, VERIFY_TOKEN mis a jour, FB_CONFIG_ID=1917775029603328). `wrangler tail` : `sondage []` chaque minute, aucune erreur ; de vrais POST /webhook arrivent (classes "ignored").
+- Worker deploye (version 5b9807fa, commit 0fa16a1), branche sur l'app Meta publiee "KI DAS Manager" (META_APP_ID, META_APP_SECRET, VERIFY_TOKEN mis a jour, FB_CONFIG_ID=1917775029603328). `wrangler tail` : `sondage []` chaque minute, aucune erreur ; de vrais POST /webhook arrivent (classes "ignored").
 - Mode REPLY_ALL=on : reponse a tous les commentaires et sous-reponses, prenom (sans doublon), contexte, remerciement de remplacement, verification de visibilite, "page_replied". Les regles a mots-cles restent prioritaires.
 - Reglages par Page : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger (testes en reel). File "a traiter" (mot interdit, teste en reel le 2026-12-12). Pause selon le quota Facebook (testee par tests automatiques, pas encore vue en reel).
+- Publications programmees : la publication par le Cron est testee en reel (2026-12-12, voir rapport). Les routes POST/GET /posts et DELETE /posts/<id> sont testees seulement par les tests automatiques (94 tests) ; le test reel se fera avec l'appli, qui enverra le jeton toute seule.
 - Page de test "My Page" (page_id 1489320644265977) : bot_enabled=1, ai_enabled=1, ai_daily_cap=1000, regle "prix", banned_words contient "arnaque", ai_tone=neutre.
 - Webhook "KI DAS Manager" (produit Page) : URL de rappel = `/webhook`, champ `feed` v27.0 ABONNE.
 - Page reelle "Aboubacar Sidik" (page_id 1330840526788040) : dans D1 avec bot_enabled=0, ai_enabled=0. Elle reste geree par facebook-manager. NE PAS l'activer avant d'avoir arrete facebook-manager.
@@ -99,13 +105,14 @@ A surveiller :
 1. FAIT : configuration Facebook Login for Business creee dans "KI DAS Manager".
 2. FAIT : URI de redirection OAuth, webhook (produit Page, feed abonne), secrets, FB_CONFIG_ID deploye.
 3. FAIT : Page de test reconnectee via la nouvelle app, reponses IA validees.
-4. FAIT : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger, file "a traiter", pause selon le quota. RESTE : publications programmees.
-5. Basculer la vraie Page : desactiver d'abord le workflow glm-live.yml, puis mettre bot_enabled=1 sur la ligne de la Page reelle (jamais les deux bots en meme temps).
-6. Archiver (pas supprimer) facebook-manager ; supprimer l'ancienne app Meta "My Page" ; renommer "KI DAS Manager" en "My Page".
-7. Cote appli Flutter : ecrans de reglages (bot, regles, IA, statistiques, file "a traiter" via GET /a-traiter) relies au Worker avec connexion Firebase. L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker.
+4. FAIT : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger, file "a traiter", pause selon le quota, publications programmees (publication par le Cron testee en reel le 2026-12-12).
+5. A FAIRE : generation de posts par l'IA comme facebook-manager (lire glm_manager.py ; decider des reglages avec le proprietaire AVANT de coder).
+6. A FAIRE : basculer la vraie Page : desactiver d'abord le workflow glm-live.yml, puis mettre bot_enabled=1 sur la ligne de la Page reelle (jamais les deux bots en meme temps).
+7. A FAIRE : archiver (pas supprimer) facebook-manager ; supprimer l'ancienne app Meta "My Page" ; renommer "KI DAS Manager" en "My Page".
+8. A FAIRE : appli Flutter. Connexion Google (Firebase Auth) avec jeton recupere automatiquement et envoye dans l'en-tete Authorization, sans copie ni serveur local ; connexion des Pages ; ecrans de reglages (bot, regles, IA, statistiques, publications programmees, file "a traiter" via GET /a-traiter) relies au Worker. Ajouter d'abord au Worker une route pour marquer un element "a traiter" comme traite (done = 1). L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker.
 
 Reglages ajoutes dans D1 :
-`ALTER TABLE pages ADD COLUMN` : ai_tone TEXT NOT NULL DEFAULT 'chaleureux', ai_max_len INTEGER NOT NULL DEFAULT 200, banned_words TEXT NOT NULL DEFAULT '', quiet_start INTEGER, quiet_end INTEGER, tz_offset INTEGER NOT NULL DEFAULT 1 (2026-12-09) ; auto_like et ai_messages INTEGER NOT NULL DEFAULT 0 (2026-12-10) ; paused_until INTEGER (2026-12-12). Table `a_traiter` creee le 2026-12-12.
+`ALTER TABLE pages ADD COLUMN` : ai_tone TEXT NOT NULL DEFAULT 'chaleureux', ai_max_len INTEGER NOT NULL DEFAULT 200, banned_words TEXT NOT NULL DEFAULT '', quiet_start INTEGER, quiet_end INTEGER, tz_offset INTEGER NOT NULL DEFAULT 1 (2026-12-09) ; auto_like et ai_messages INTEGER NOT NULL DEFAULT 0 (2026-12-10) ; paused_until INTEGER (2026-12-12). Table `a_traiter` creee le 2026-12-12. Table `scheduled_posts` recreee le 2026-12-12 avec les bonnes colonnes (l'ancienne, vide, renommee `scheduled_posts_old`).
 
 ---
 
@@ -209,6 +216,18 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Fait : colonne `pages.paused_until` ; `worker/src/quota.js` (readUsage, pauseAfterUsage, pauseAfterError, setPause) ; poll.js saute une Page en pause, lit les en-tetes apres la lecture du fil et enregistre la pause, et pause aussi sur une erreur de limite (lecture du fil ou publication d'une reponse). 87 tests OK. Commit fca52b5, version 16abffcf.
 - Resultat : `wrangler tail` 5 minutes : `sondage []` chaque minute, aucune erreur ; pas de ligne "pause quota" (quota Facebook bas, normal).
 - Suite : publications programmees, puis bascule de la vraie Page.
+
+### 2026-12-12 - Publications programmees (code)
+- Fait : `worker/src/posts.js` ; routes `POST /posts`, `GET /posts`, `DELETE /posts/<id>` (jeton Firebase, uid toujours pris du jeton verifie) ; publication par le Cron (`publishDue`, appelee dans `scheduled` apres le sondage). Statuts : pending, publishing (reservation avant l'appel Facebook, anti-doublon), published, error, missed, cancelled. Sur une erreur de limite Facebook, le post repasse en pending et la Page est mise en pause quota. Table `scheduled_posts` recreee avec les bonnes colonnes (l'ancienne, vide, renommee `scheduled_posts_old`). Commit 0fa16a1, deploye (version 5b9807fa). 94 tests OK.
+- Limites : voir section 3.
+
+### 2026-12-12 - Test reel des publications programmees
+- Difficulte : la copie du jeton vers PowerShell echoue (longueur 0 puis 1, reponse 401), donc impossible d'appeler `POST /posts` a la main.
+- Decision du proprietaire : pas de serveur local ni de copie de jeton ; l'appli recuperera le jeton toute seule apres la connexion Google, et ce sera pareil quand l'appli sera publique. Un CORS pour `tools/connect.html` a ete propose par l'assistant puis abandonne (rien n'a ete commite) ; le bouton de test dans `connect.html` n'est pas fait.
+- Fait : test du Cron sans jeton, par insertion directe dans D1 (`INSERT INTO scheduled_posts ... SELECT ... FROM pages WHERE page_id = '1489320644265977'`, `publish_at` = maintenant + 120 s, source `manual`), sur la Page de test seulement.
+- Resultat : `wrangler tail` : `publications ["published"]` environ 2 minutes plus tard ; le post "Test de publication programmee My Page" est visible sur la Page de test (capture d'ecran du proprietaire).
+- Reste a prouver en reel : les routes `POST /posts`, `GET /posts` et `DELETE /posts/<id>` avec un vrai jeton (depuis l'appli Flutter).
+- Suite : generation de posts par l'IA (lire glm_manager.py, decider des reglages avec le proprietaire avant de coder).
 
 ---
 
