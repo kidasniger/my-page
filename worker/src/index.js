@@ -4,6 +4,7 @@ import { processWebhook } from "./bot.js";
 import { pollPages } from "./poll.js";
 import { handlePrivacy } from "./privacy.js";
 import { handleReviewList } from "./queue.js";
+import { handlePostCreate, handlePostsList, handlePostCancel, publishDue } from "./posts.js";
 
 const enc = new TextEncoder();
 
@@ -32,6 +33,12 @@ export default {
       pollPages(env, deps, Math.floor(event.scheduledTime / 1000)).then(
         (r) => console.log("sondage", JSON.stringify(r)),
         (e) => console.log("sondage erreur", e.message)
+      )
+    );
+    ctx.waitUntil(
+      publishDue(env, deps, Math.floor(event.scheduledTime / 1000)).then(
+        (r) => r.length && console.log("publications", JSON.stringify(r)),
+        (e) => console.log("publications erreur", e.message)
       )
     );
   },
@@ -85,6 +92,14 @@ export default {
       }
       if (url.pathname === "/pages" && request.method === "GET") {
         return await handleListPages(request, env, deps);
+      }
+
+      if (url.pathname === "/posts") {
+        if (request.method === "GET") return await handlePostsList(request, env, deps);
+        if (request.method === "POST") return await handlePostCreate(request, env, deps);
+      }
+      if (url.pathname.startsWith("/posts/") && request.method === "DELETE") {
+        return await handlePostCancel(request, env, deps, url.pathname.slice(7));
       }
 
       if (url.pathname === "/a-traiter" && request.method === "GET") {
