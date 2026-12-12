@@ -11,24 +11,25 @@ AUCUN secret ici : jamais de jeton, cle API, mot de passe ou cle secrete (depot 
 - Repondre toujours en francais, simplement, UNE etape a la fois.
 - Donner des commandes PowerShell (Windows) pretes a copier. Rappeler de copier seulement le contenu du bloc, sans les lignes commencant par `PS C:\`.
 - Uniquement des services gratuits (pas de carte bancaire).
-- Ne JAMAIS demander un secret (jeton, cle API, cle secrete) : ils sont dans les secrets Cloudflare, saisis par le proprietaire lui-meme. Methode qui marche : copier la valeur dans le presse-papiers puis `Get-Clipboard | npx wrangler secret put NOM` (la saisie interactive de `wrangler secret put` a ete annulee une fois). Toujours se placer dans `$HOME\my-page\worker` avant wrangler.
+- Ne JAMAIS demander un secret (jeton, cle API, cle secrete) : ils sont dans les secrets Cloudflare, saisis par le proprietaire lui-meme. Methode qui marche : copier la valeur dans le presse-papiers puis `Get-Clipboard | npx wrangler secret put NOM` (la saisie interactive de `wrangler secret put` a ete annulee une fois). Toujours se placer dans `D:\Projets\my-page\worker` avant wrangler.
 - Pour verifier quelque chose : demander une capture d'ecran ou le resultat d'une commande. Pour suivre le Worker en direct : `npx wrangler tail --format pretty` (la liste Observability est noyee par les lignes du Cron).
 - Ne rien publier ni deployer sans le dire au proprietaire.
-- Lire un fichier avant de le modifier. Pour modifier un fichier existant : sauvegarde dans le dossier personnel, remplacement verifie (le texte a remplacer doit exister exactement 1 fois), puis `git diff` et `node --test`.
+- Lire un fichier avant de le modifier. Pour modifier un fichier existant : sauvegarde (D:\Projets\backup-my-page-...), script Node (Python n'est PAS installe sur le PC) qui verifie que chaque texte a remplacer existe exactement 1 fois (et gere LF/CRLF) avant d'ecrire, puis `git diff --stat` et `node --test`.
 - Dire clairement s'il faut commit / push / deployer. Utiliser `git pull --rebase` avant `git push` (JOURNAL.md et tools/ sont aussi modifies directement sur GitHub par l'assistant).
 - AVANT tout push par l'assistant : relire `list_commits` de main ET le contenu actuel des fichiers a modifier (voir l'incident du 2026-12-11). Ne jamais pousser un fichier complet construit a partir d'une ancienne lecture.
+- Sous PowerShell, filtrer la sortie de `node --test` avec `Select-String -Pattern "tests |pass |fail "` (les caracteres speciaux sont deformes).
 
 ## 2. Le projet
 
 Appli Android (Flutter) + Worker Cloudflare + base D1 + Firebase (projet "my-page-facebook") qui repond automatiquement aux commentaires d'une Page Facebook.
 
-- Depot : github.com/kidasniger/my-page (dossier `worker/`). Local : `C:\Users\kidas\my-page\worker`.
-- Worker : https://my-page-worker.aboubacarsidikmoussagarba8720.workers.dev (nom : my-page-worker).
-- Routes : GET/POST `/webhook` (signature X-Hub-Signature-256 verifiee, 403 sinon), `GET /pages/connect` (en-tete `Authorization: Bearer <jeton Firebase>`, renvoie `{url}`, PAS de CORS), `/auth/facebook/callback`, `/pages`, `/privacy`.
-- Fichiers `worker/src/` : index.js (fetch + scheduled), bot.js (handleFeedChange, processWebhook, withName), poll.js (sondage Cron, likes), messages.js (Messenger), settings.js (mots interdits, heures de silence), ai.js (Z.ai GLM-4.7-Flash), facebook.js (Graph API), crypto.js (jetons de Page chiffres AES-GCM), connect.js, firebase.js, state.js, privacy.js.
+- Depot : github.com/kidasniger/my-page (dossier `worker/`). Local : `D:\Projets\my-page\worker` (le PC a ete reinstalle le 2026-12-12 ; avant : `C:\Users\kidas\my-page`).
+- Worker : https://my-page-worker.aboubacarsidikmoussagarba8720.workers.dev (nom : my-page-worker). Compte Cloudflare : celui de l'adresse en `...moussagarba8720@gmail.com` (PAS l'autre adresse sans 8720, ou le Worker n'existe pas).
+- Routes : GET/POST `/webhook` (signature X-Hub-Signature-256 verifiee, 403 sinon), `GET /pages/connect` (en-tete `Authorization: Bearer <jeton Firebase>`, renvoie `{url}`, PAS de CORS), `/auth/facebook/callback`, `/pages`, `GET /a-traiter` (jeton Firebase, liste la file "a traiter" de l'utilisateur), `/privacy`.
+- Fichiers `worker/src/` : index.js (fetch + scheduled), bot.js (handleFeedChange, processWebhook, withName), poll.js (sondage Cron, likes), messages.js (Messenger), settings.js (mots interdits, heures de silence), queue.js (file "a traiter"), quota.js (pause selon le quota Facebook), ai.js (Z.ai GLM-4.7-Flash), facebook.js (Graph API), crypto.js (jetons de Page chiffres AES-GCM), connect.js, firebase.js, state.js, privacy.js.
 - `tools/connect.html` : page locale de connexion Firebase (Google), copie le jeton dans le presse-papiers sans l'afficher (voir procedure ci-dessous).
-- Tests : `node --test` dans `worker/` (79 tests, tous OK au 2026-12-11).
-- D1 "my-page-db" : tables `users`, `pages` (uid, page_id, name, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset, auto_like, ai_messages, created_at), `rules` (uid, page_id, keyword, reply, active), `stats_daily`, `processed_events` (event_id, page_id, created_at = anti-doublon).
+- Tests : `node --test` dans `worker/` (87 tests, tous OK au 2026-12-12).
+- D1 "my-page-db" : tables `users`, `pages` (uid, page_id, name, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset, auto_like, ai_messages, paused_until, created_at), `rules` (uid, page_id, keyword, reply, active), `stats_daily`, `processed_events` (event_id, page_id, created_at = anti-doublon), `a_traiter` (uid, page_id, kind comment|message, item_id, message, reason, done, created_at ; UNIQUE page_id+item_id).
 - Secrets Cloudflare (noms seulement) : VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY, STATE_KEY, META_APP_ID, ZAI_API_KEY.
 - Variables `wrangler.toml` : FIREBASE_PROJECT_ID, PUBLIC_URL, FB_CONFIG_ID=1917775029603328, GRAPH_VERSION=v27.0, REPLY_ALL=on.
 - Cron : `* * * * *` (toutes les minutes).
@@ -36,15 +37,19 @@ Appli Android (Flutter) + Worker Cloudflare + base D1 + Firebase (projet "my-pag
 ### Deploiement en une commande
 
 ```powershell
-cd $HOME\my-page; git pull; cd worker; node --test; if ($?) { npx wrangler deploy }
+cd D:\Projets\my-page; git pull; cd worker; node --test; if ($?) { npx wrangler deploy }
 ```
 
-Repondre Y a la difference de configuration. Les migrations D1 ont ete appliquees a la main (0001 et 0002) : NE PAS utiliser `migrations apply`. Pour changer la base : SQL colle dans la console D1 de Cloudflare, ou
+Repondre Y a la difference de configuration. Les migrations D1 ont ete appliquees a la main : NE PAS utiliser `migrations apply`. Pour changer la base :
 `npx wrangler d1 execute my-page-db --remote --command "..."`.
+
+### Apres une reinstallation de Windows
+
+Installer Git et Node ; `git config --global --add safe.directory D:/Projets/my-page` (erreur "dubious ownership") ; `npx wrangler login` avec le BON compte Cloudflare (verifier avec `npx wrangler deployments list --name my-page-worker`). Les secrets restent chez Cloudflare.
 
 ### Procedure : connecter / reconnecter une Page
 
-1. `cd $HOME\my-page; git pull; npx serve tools -l 5173` (repondre y a l'installation de serve).
+1. `cd D:\Projets\my-page; git pull; npx serve tools -l 5173` (repondre y a l'installation de serve).
 2. Ouvrir http://localhost:5173/connect.html, "Se connecter avec Google" (TOUJOURS le meme compte Google, sinon le Worker ignore les Pages deja rattachees a un autre uid), puis "Copier mon jeton". Arreter serve avec Ctrl+C.
 3. Dans PowerShell :
 ```powershell
@@ -54,7 +59,7 @@ $u = (Invoke-RestMethod "https://my-page-worker.aboubacarsidikmoussagarba8720.wo
 
 ### Bot de reference
 
-Depot kidasniger/facebook-manager (Python, GitHub Actions, workflow glm-live.yml, scripts/glm_boucle.py, glm_manager.py, comment_store.py). Boucle de 60 s : repond a CHAQUE commentaire avec GLM, sous le commentaire racine (prenom ajoute pour une sous-reponse), verifie que la reponse est visible, anti-doublons, ne repond jamais a la Page elle-meme, reponse de remplacement si l'IA est invalide, ton/longueur reglables, mots interdits, heures de silence, likes automatiques, Messenger, file "a traiter", pause selon le quota Facebook. My Page doit avoir le MEME fonctionnement.
+Depot kidasniger/facebook-manager (Python, GitHub Actions, workflow glm-live.yml, scripts/glm_boucle.py, glm_manager.py, comment_store.py). Boucle de 60 s : repond a CHAQUE commentaire avec GLM, sous le commentaire racine (prenom ajoute pour une sous-reponse), verifie que la reponse est visible, anti-doublons, ne repond jamais a la Page elle-meme, reponse de remplacement si l'IA est invalide, ton/longueur reglables, mots interdits, heures de silence, likes automatiques, file "a traiter", pause selon le quota Facebook, publications programmees. My Page doit avoir le MEME fonctionnement (Messenger automatique en plus, absent du bot de reference).
 
 ## 3. Limites connues
 
@@ -65,19 +70,20 @@ Depot kidasniger/facebook-manager (Python, GitHub Actions, workflow glm-live.yml
 - Le validateur rejette liens, hashtags, @, nombres de 4 chiffres ou plus, et des mots comme "gratuit", "offre", "whatsapp", "contactez" : la reponse devient un remerciement generique.
 - Ne JAMAIS connecter la meme Page a My Page ET a facebook-manager avec bot_enabled=1 (double reponse).
 - IA : Z.ai peut repondre 429 (trop de requetes) ; le Worker retente une fois puis publie un remerciement de remplacement. Cause probable (non confirmee) : meme compte Z.ai utilise en parallele par facebook-manager.
+- Pause quota : la pause est par Page (pages.paused_until), lue dans les en-tetes X-Business-Use-Case-Usage / X-App-Usage de la lecture du fil ; seuils 50 % (saute une passe), 75 % (5 min), 90 % (15 min) ; erreurs de limite (4, 17, 32, 613, 80000-80014) : au moins 5 min ; code 368 : 30 min. Messenger n'a pas de pause propre.
 
 ---
 
-## 4. Etat actuel (mis a jour le 2026-12-11, 21h50)
+## 4. Etat actuel (mis a jour le 2026-12-12, 20h10)
 
 Fonctionne :
-- Worker deploye, branche sur l'app Meta publiee "KI DAS Manager" (META_APP_ID, META_APP_SECRET, VERIFY_TOKEN mis a jour, FB_CONFIG_ID=1917775029603328). Derniere version deployee connue : 37776d45 (2026-12-10) ; les likes et Messenger ont ete testes en reel par le proprietaire ensuite.
+- Worker deploye (version 16abffcf, commit fca52b5), branche sur l'app Meta publiee "KI DAS Manager" (META_APP_ID, META_APP_SECRET, VERIFY_TOKEN mis a jour, FB_CONFIG_ID=1917775029603328). `wrangler tail` : `sondage []` chaque minute, aucune erreur ; de vrais POST /webhook arrivent (classes "ignored").
 - Mode REPLY_ALL=on : reponse a tous les commentaires et sous-reponses, prenom (sans doublon), contexte, remerciement de remplacement, verification de visibilite, "page_replied". Les regles a mots-cles restent prioritaires.
-- Reglages par Page : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger (voir rapports du 2026-12-10).
-- Page de test "My Page" (page_id 1489320644265977) : bot_enabled=1, ai_enabled=1, ai_daily_cap=1000, regle "prix".
-- Webhook "KI DAS Manager" (produit Page) : URL de rappel = `/webhook`, champ `feed` v27.0 ABONNE (il etait reste "Desabonne" apres l'enregistrement de l'URL : il faut activer l'interrupteur S'abonner et le verifier).
+- Reglages par Page : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger (testes en reel). File "a traiter" (mot interdit, teste en reel le 2026-12-12). Pause selon le quota Facebook (testee par tests automatiques, pas encore vue en reel).
+- Page de test "My Page" (page_id 1489320644265977) : bot_enabled=1, ai_enabled=1, ai_daily_cap=1000, regle "prix", banned_words contient "arnaque", ai_tone=neutre.
+- Webhook "KI DAS Manager" (produit Page) : URL de rappel = `/webhook`, champ `feed` v27.0 ABONNE.
 - Page reelle "Aboubacar Sidik" (page_id 1330840526788040) : dans D1 avec bot_enabled=0, ai_enabled=0. Elle reste geree par facebook-manager. NE PAS l'activer avant d'avoir arrete facebook-manager.
-- Depot : main = commit 4a8d089 (revert de d20cadf) + ce journal.
+- PC reinstalle le 2026-12-12 : depots sauvegardes dans D:\Projets, Git et Node installes, wrangler reconnecte.
 
 Apps Meta :
 - "KI DAS Manager" : "Publiee". Seul role : Ki Das (Admin). Configuration Facebook Login for Business "Gestion des Pages" identifiant 1917775029603328 (variante General, token d'acces utilisateur, 8 autorisations : pages_manage_engagement, pages_manage_metadata, pages_manage_posts, pages_messaging, pages_read_engagement, pages_read_user_content, pages_show_list, read_insights). URI de redirection OAuth du Worker ajoutee et validee en reel.
@@ -93,13 +99,13 @@ A surveiller :
 1. FAIT : configuration Facebook Login for Business creee dans "KI DAS Manager".
 2. FAIT : URI de redirection OAuth, webhook (produit Page, feed abonne), secrets, FB_CONFIG_ID deploye.
 3. FAIT : Page de test reconnectee via la nouvelle app, reponses IA validees.
-4. FAIT : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger. RESTE : file "a traiter" (les commentaires a mot interdit sont aujourd'hui seulement ignores), pause selon le quota Facebook (en-tetes X-Business-Use-Case-Usage), publications programmees.
+4. FAIT : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger, file "a traiter", pause selon le quota. RESTE : publications programmees.
 5. Basculer la vraie Page : desactiver d'abord le workflow glm-live.yml, puis mettre bot_enabled=1 sur la ligne de la Page reelle (jamais les deux bots en meme temps).
 6. Archiver (pas supprimer) facebook-manager ; supprimer l'ancienne app Meta "My Page" ; renommer "KI DAS Manager" en "My Page".
-7. Cote appli Flutter : ecrans de reglages (bot, regles, IA, statistiques) relies au Worker avec connexion Firebase. L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker.
+7. Cote appli Flutter : ecrans de reglages (bot, regles, IA, statistiques, file "a traiter" via GET /a-traiter) relies au Worker avec connexion Firebase. L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker.
 
-Reglages ajoutes dans D1 (SQL execute le 2026-12-09) :
-`ALTER TABLE pages ADD COLUMN` : ai_tone TEXT NOT NULL DEFAULT 'chaleureux', ai_max_len INTEGER NOT NULL DEFAULT 200, banned_words TEXT NOT NULL DEFAULT '', quiet_start INTEGER, quiet_end INTEGER, tz_offset INTEGER NOT NULL DEFAULT 1. Puis auto_like et ai_messages (INTEGER NOT NULL DEFAULT 0), ajoutes par le proprietaire le 2026-12-10.
+Reglages ajoutes dans D1 :
+`ALTER TABLE pages ADD COLUMN` : ai_tone TEXT NOT NULL DEFAULT 'chaleureux', ai_max_len INTEGER NOT NULL DEFAULT 200, banned_words TEXT NOT NULL DEFAULT '', quiet_start INTEGER, quiet_end INTEGER, tz_offset INTEGER NOT NULL DEFAULT 1 (2026-12-09) ; auto_like et ai_messages INTEGER NOT NULL DEFAULT 0 (2026-12-10) ; paused_until INTEGER (2026-12-12). Table `a_traiter` creee le 2026-12-12.
 
 ---
 
@@ -121,7 +127,6 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Cause : `withName` (worker/src/bot.js) ne verifiait que `startsWith(prenom)`.
 - Fait : test de mot entier, insensible a la casse, n'importe ou dans la reponse (regex Unicode `\p{L}`). Sauvegarde, remplacement verifie, `git diff`, `node --test` : 69 OK. Commit, push, deploy.
 - Resultat : prenom une seule fois.
-- Piste ouverte : ajouter un test automatique pour ce cas.
 
 ### 2026-12-09 - Test (c) : journaux Cloudflare
 - Resultat : 121 reussites, 0 erreur ; `sondage []` chaque minute.
@@ -147,27 +152,22 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Resultat : `POST /webhook - Ok`, `webhook traite ["ignored"]` : signature validee avec la nouvelle cle secrete.
 
 ### 2026-12-09 - Reconnexion de la Page de test via la nouvelle app
-- Constat : aucune page web de connexion retrouvee sur le PC (recherche dans Desktop, Downloads, Documents, my-page). Le Worker n'a pas de CORS, donc une page web ordinaire ne peut pas lire /pages/connect.
-- Fait : ajout de `tools/connect.html` au depot (config web Firebase publique, connexion Google, copie du jeton sans l'afficher) ; procedure decrite en section 2.
-- Resultat 1 : "Pages connectees : 1. Ignorees : 1." La base contient la Page de test ET la Page reelle "Aboubacar Sidik" (ajoutee avec bot_enabled=0 car aussi cochee dans la fenetre Facebook).
-- Resultat 2 (deuxieme connexion avec `wrangler tail` ouvert) : aucune ligne "abonnement webhook refuse".
+- Constat : aucune page web de connexion retrouvee sur le PC. Le Worker n'a pas de CORS, donc une page web ordinaire ne peut pas lire /pages/connect.
+- Fait : ajout de `tools/connect.html` au depot ; procedure decrite en section 2.
+- Resultat : "Pages connectees : 1. Ignorees : 1." La base contient la Page de test ET la Page reelle "Aboubacar Sidik" (bot_enabled=0).
 - Difficulte : les commentaires restaient traites uniquement par le sondage, sans aucun POST /webhook.
 
 ### 2026-12-09 - Diagnostic du temps reel
-- Hypothese ecartee : manque de role. "KI DAS Manager" a un seul role, Ki Das (Admin), et c'est le compte qui commente.
 - Cause trouvee : le champ `feed` etait "Desabonne(e)" dans Webhooks > Page (l'enregistrement de l'URL n'abonne a aucun champ ; le bouton Test marche meme sans abonnement). Interrupteur S'abonner active ensuite.
-- Resultat : commentaire de test n.4 traite en moins d'une minute ; un POST /webhook reel est arrive a 22:36:41 (ignored). Preuve complete du temps reel non obtenue.
+- Resultat : commentaire de test traite en moins d'une minute ; un POST /webhook reel est arrive a 22:36:41 (ignored). Preuve complete du temps reel non obtenue.
 - Observation : erreur IA 429 une fois (remerciement de remplacement publie).
 
 ---
 
 ### 2026-12-10 - Ton, longueur, mots interdits, heures de silence
-- Fait : 6 colonnes ajoutees dans D1 (SQL ci-dessus). Code : `worker/src/settings.js` (nouveau), `ai.js`, `bot.js`, `poll.js`, tests `test/settings.test.js`.
+- Fait : 6 colonnes ajoutees dans D1. Code : `worker/src/settings.js` (nouveau), `ai.js`, `bot.js`, `poll.js`, tests `test/settings.test.js`.
 - Valeurs : ai_tone = chaleureux | neutre | direct ; ai_max_len = 80 a 450 ; banned_words = liste separee par des virgules ; quiet_start / quiet_end = heures 0 a 23 (NULL = pas de silence) ; tz_offset = 1 (Niger).
-- Comportement : pendant le silence, les commentaires attendent puis sont repris par le sondage. Un commentaire avec mot interdit n'a pas de reponse automatique (la file "a traiter" reste a porter).
-- Suite : verifier en reel, puis likes automatiques.
-
----
+- Comportement : pendant le silence, les commentaires attendent puis sont repris par le sondage.
 
 ### 2026-12-10 - Verification en reel du ton et des mots interdits
 - Deploye (commit 40e9ca5, version 37776d45), 73 tests OK.
@@ -177,29 +177,38 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 ### 2026-12-10 - Likes automatiques
 - Code : `likeComment` (facebook.js), `poll.js`, tests `test/likes.test.js`. Colonne D1 : `auto_like INTEGER NOT NULL DEFAULT 0`.
 - Comportement : 3 likes max par passage, un seul essai par commentaire (processed_events "like:<id>"), continue pendant le silence.
-- Suite : verifier en reel, puis Messenger.
-
----
-
-### 2026-12-10 - Verification en reel des likes
-- `likes 2 echecs 0` puis `likes 1 echecs 0` ; likes visibles sur la Page de test.
+- Verification en reel : `likes 2 echecs 0` puis `likes 1 echecs 0` ; likes visibles sur la Page de test.
 
 ### 2026-12-10 - Reponse automatique Messenger
 - Constat : facebook-manager ne repond PAS automatiquement aux messages (lecture + file d'envoi). PLAN.md le prevoit : valide par le proprietaire.
 - Code : `messages.js` (nouveau), `sendMessage`, webhook `entry.messaging` + sondage des conversations. Colonne D1 : `ai_messages INTEGER NOT NULL DEFAULT 0`.
-- A verifier en reel : envoi, reception du webhook `messages`, et que l'identifiant du message est le meme par webhook et par sondage (sinon risque de double reponse).
-- Limites : messages texte seulement, pas d'historique transmis a l'IA.
 - Resultat (2026-12-11, dit par le proprietaire) : messages et likes testes et fonctionnels.
+- Limites : messages texte seulement, pas d'historique transmis a l'IA. A verifier : meme identifiant de message par webhook et par sondage (sinon risque de double reponse).
 
 ---
 
 ### 2026-12-11 - INCIDENT : commit d20cadf de l'assistant, annule
 - Ce qui s'est passe : l'assistant (IA) a ecrit sa propre version de ton / longueur / mots interdits / file "a traiter" et l'a poussee en un seul commit (d20cadf, 20:24 UTC) SANS relire l'etat de main. Le proprietaire avait deja pousse le 2026-12-10 les commits 40e9ca5 (reglages), b98cbb1 (likes) et 5d729c3 (Messenger). Le commit d20cadf a donc ecrase `worker/src/ai.js`, `worker/src/bot.js` et `worker/test/settings.test.js` et ajoute un `worker/migrations/0003_settings.sql` inutile.
 - Detection : le `git pull` du proprietaire avait echoue (reseau) alors que ses 79 tests locaux passaient ; l'assistant a compare avec `list_commits`.
-- Reparation : `git pull; git revert d20cadf --no-edit; git push` (commit 4a8d089). Resultat : 79 tests OK, travail du proprietaire intact (aucune perte, tout etait dans l'historique et en local). Rien n'avait ete deploye depuis d20cadf.
-- Colonnes D1 : les 6 colonnes de reglages correspondent a celles du code du proprietaire ; `auto_like` et `ai_messages` existaient deja (ajoutees par le proprietaire).
-- Lecon / regle : avant tout push, relire `list_commits` et les fichiers concernes sur main ; preferer de petites modifications ciblees ; ne jamais supposer l'etat du depot ni des colonnes D1 (verifier avec le proprietaire ou `PRAGMA table_info(pages)`).
-- Suite : file "a traiter" (mots interdits), pause selon le quota Facebook, publications programmees, puis bascule de la vraie Page.
+- Reparation : `git pull; git revert d20cadf --no-edit; git push` (commit 4a8d089). Resultat : 79 tests OK, travail du proprietaire intact. Rien n'avait ete deploye depuis d20cadf.
+- Colonnes D1 : les 6 colonnes de reglages correspondent a celles du code du proprietaire ; `auto_like` et `ai_messages` existaient deja.
+- Lecon / regle : avant tout push, relire `list_commits` et les fichiers concernes sur main ; petites modifications ciblees ; ne jamais supposer l'etat du depot ni des colonnes D1.
+
+### 2026-12-12 - Reinstallation de Windows : remise en route
+- Constat : depots sauvegardes dans D:\Projets ; seuls Git et Node installes (pas Python).
+- Fait : `git config --global --add safe.directory D:/Projets/my-page` (erreur "dubious ownership") ; `git pull` (a jour, a345438) ; 79 tests OK ; `npx wrangler login`.
+- Difficulte : premier login sur le mauvais compte Cloudflare (adresse sans 8720) -> "This Worker does not exist on your account [10007]". `npx wrangler logout; npx wrangler login` avec l'adresse en 8720 : `deployments list` montre le Worker (derniere version avant ce jour : 5bd28a8e, correspond a 5d729c3).
+
+### 2026-12-12 - File "a traiter" (mots interdits)
+- Fait : table D1 `a_traiter` (voir section 2) ; `worker/src/queue.js` (addToReview, handleReviewList) ; bot.js et messages.js enregistrent le commentaire / message a mot interdit (une seule fois, UNIQUE page_id + item_id) ; route `GET /a-traiter` (jeton Firebase, filtree par uid, 100 elements max, done = 0). Script Node avec sauvegarde. Commit b08b1b3, version 67b843fe. 82 tests OK.
+- Resultat en reel : commentaire "c'est arnaque" sur la Page de test -> ligne `comment | c'est arnaque | mot interdit` dans a_traiter, aucune reponse du bot.
+- Suite : l'appli devra lire `GET /a-traiter` et marquer `done` (route de mise a jour a ajouter).
+
+### 2026-12-12 - Pause selon le quota Facebook
+- Reference : glm_boucle.py (pause_selon_quota, pause_apres_erreur) et glm_manager.py (_lire_usage).
+- Fait : colonne `pages.paused_until` ; `worker/src/quota.js` (readUsage, pauseAfterUsage, pauseAfterError, setPause) ; poll.js saute une Page en pause, lit les en-tetes apres la lecture du fil et enregistre la pause, et pause aussi sur une erreur de limite (lecture du fil ou publication d'une reponse). 87 tests OK. Commit fca52b5, version 16abffcf.
+- Resultat : `wrangler tail` 5 minutes : `sondage []` chaque minute, aucune erreur ; pas de ligne "pause quota" (quota Facebook bas, normal).
+- Suite : publications programmees, puis bascule de la vraie Page.
 
 ---
 
