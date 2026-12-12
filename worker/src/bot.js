@@ -10,6 +10,7 @@ import { replyToComment, verifyReply } from "./facebook.js";
 import { generateReply, generateReplyAll, pickFallback } from "./ai.js";
 import { hasBannedWord, isQuiet } from "./settings.js";
 import { handleMessage, messageFromEvent } from "./messages.js";
+import { addToReview } from "./queue.js";
 
 const MAX_CHANGES = 20; // par webhook, pour rester dans le budget de temps
 const DEFAULT_AI_CAP = 50;
@@ -74,6 +75,7 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
       .prepare("INSERT OR IGNORE INTO processed_events (event_id, page_id, created_at) VALUES (?1, ?2, ?3)")
       .bind(v.comment_id, pageId, now)
       .run();
+    await addToReview(db, { uid: page.uid, pageId, kind: "comment", itemId: v.comment_id, message: v.message, reason: "mot interdit", now });
     return "banned";
   }
 

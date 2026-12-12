@@ -3,6 +3,7 @@ import { handleCallback, handleConnectUrl, handleListPages } from "./connect.js"
 import { processWebhook } from "./bot.js";
 import { pollPages } from "./poll.js";
 import { handlePrivacy } from "./privacy.js";
+import { handleReviewList } from "./queue.js";
 
 const enc = new TextEncoder();
 
@@ -84,6 +85,10 @@ export default {
       }
       if (url.pathname === "/pages" && request.method === "GET") {
         return await handleListPages(request, env, deps);
+      }
+
+      if (url.pathname === "/a-traiter" && request.method === "GET") {
+        return await handleReviewList(request, env, deps);
       }
 
       if (url.pathname === "/privacy" && request.method === "GET") {

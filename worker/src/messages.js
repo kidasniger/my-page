@@ -7,6 +7,7 @@ import { sendMessage } from "./facebook.js";
 import { generateReplyAll } from "./ai.js";
 import { matchRule } from "./bot.js";
 import { hasBannedWord, isQuiet } from "./settings.js";
+import { addToReview } from "./queue.js";
 
 const MAX_CONVERSATIONS = 10;
 const MAX_MESSAGE_REPLIES = 3; // reponses par passage et par Page
@@ -44,6 +45,7 @@ export async function handleMessage(env, deps, pageId, msg, now) {
   const key = `msg:${msg.id}`;
   if (!rule && hasBannedWord(page.banned_words, msg.text)) {
     await claim(db, key, pageId, now);
+    await addToReview(db, { uid: page.uid, pageId, kind: "message", itemId: msg.id, message: msg.text, reason: "mot interdit", now });
     return "banned";
   }
 
