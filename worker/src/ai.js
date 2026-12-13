@@ -164,3 +164,19 @@ export async function generateReplyAll(fetchFn, env, { instructions, comment, po
   // La limite reglee est une consigne ; jusqu'a 280 caracteres la reponse reste acceptee.
   return validateReplyAll(rep, Math.max(maxLenOf(maxLen), MAX_REPLY_ALL)) ? null : rep;
 }
+
+// Texte libre (posts programmes par l'IA) : retourne le contenu brut du modele, a analyser par l'appelant.
+export async function generateText(fetchFn, env, { system, user, maxTokens = 800, temperature = 0.7 }, opts = {}) {
+  const sleep = opts.sleep || defaultSleep;
+  const body = JSON.stringify({
+    model: MODEL,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+    max_tokens: maxTokens,
+    temperature,
+    thinking: { type: "disabled" },
+  });
+  return callZai(fetchFn, env, body, sleep);
+}

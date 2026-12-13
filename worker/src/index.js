@@ -5,6 +5,7 @@ import { pollPages } from "./poll.js";
 import { handlePrivacy } from "./privacy.js";
 import { handleReviewList } from "./queue.js";
 import { handlePostCreate, handlePostsList, handlePostCancel, publishDue } from "./posts.js";
+import { planPosts } from "./aiposts.js";
 
 const enc = new TextEncoder();
 
@@ -29,6 +30,16 @@ export default {
   // Cron (toutes les minutes) : lit les commentaires recents quand les webhooks ne arrivent pas.
   async scheduled(event, env, ctx) {
     const deps = { fetchFn: (...args) => fetch(...args) };
+    // Posts ecrits par l'IA : declencheur separe (toutes les 10 minutes) avec son propre quota de requetes.
+    if (event.cron === "*/10 * * * *") {
+      ctx.waitUntil(
+        planPosts(env, deps, Math.floor(event.scheduledTime / 1000)).then(
+          (r) => r.length && console.log("posts IA", JSON.stringify(r)),
+          (e) => console.log("posts IA erreur", e.message)
+        )
+      );
+      return;
+    }
     ctx.waitUntil(
       pollPages(env, deps, Math.floor(event.scheduledTime / 1000)).then(
         (r) => console.log("sondage", JSON.stringify(r)),
