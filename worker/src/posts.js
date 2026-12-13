@@ -1,5 +1,6 @@
 // Publications programmees : le proprietaire ecrit le texte et l'heure, le Cron publie a l'heure dite.
-// Statuts : pending, publishing (reserve, anti-doublon), published, error, missed (plus de 6 h de retard), cancelled.
+// Statuts : draft (brouillon IA a valider), pending, publishing (reserve, anti-doublon), published, error,
+// missed (plus de 6 h de retard, ou brouillon non valide a l'heure), cancelled.
 
 import { decryptToken } from "./crypto.js";
 import { pauseAfterError, setPause } from "./quota.js";
@@ -71,10 +72,24 @@ export async function handlePostCancel(request, env, deps, idText) {
   const id = Number(idText);
   if (!Number.isInteger(id) || id < 1) return json({ error: "id" }, 400);
   const r = await env["my-page-db"]
-    .prepare("UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ?1 AND uid = ?2 AND status = 'pending'")
+    .prepare("UPDATE scheduled_posts SET status = 'cancelled' WHERE id = ?1 AND uid = ?2 AND status IN ('pending', 'draft')")
     .bind(id, uid)
     .run();
   if (!r.meta || r.meta.changes === 0) return json({ error: "not_found_or_not_pending" }, 404);
+  return json({ ok: true });
+}
+
+// Valide un brouillon ecrit par l'IA (mode draft) : il passe en attente et sera publie a l'heure prevue.
+export async function handlePostApprove(request, env, deps, idText) {
+  const uid = await authUid(request, deps);
+  if (!uid) return json({ error: "unauthorized" }, 401);
+  const id = Number(idText);
+  if (!Number.isInteger(id) || id < 1) return json({ error: "id" }, 400);
+  const r = await env["my-page-db"]
+    .prepare("UPDATE scheduled_posts SET status = 'pending' WHERE id = ?1 AND uid = ?2 AND status = 'draft' AND publish_at > ?3")
+    .bind(id, uid, nowSec(deps))
+    .run();
+  if (!r.meta || r.meta.changes === 0) return json({ error: "not_found_or_not_draft" }, 404);
   return json({ ok: true });
 }
 

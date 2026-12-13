@@ -119,7 +119,10 @@ function buildSystem(page) {
     (infos || "(aucune information particulière : reste général et n'invente rien)") + "\n\n" +
     "Règles : écris en français (sauf si les informations demandent une autre langue), ne laisse jamais penser que le texte " +
     "est écrit par une IA, n'invente ni chiffre, ni statistique, ni fonctionnalité, ni témoignage, ni lien. " +
-    "Les conseils doivent être exacts et prudents. Quelques emojis, un ton chaleureux avec une touche d'humour si cela convient, " +
+    "Les conseils doivent être exacts et prudents : pas d'affirmation absolue ni de jugement dénigrant (évite « toujours », « jamais », " +
+    "« facile à contourner », « inutile »), nuance quand cela dépend du contexte, et ne donne aucun conseil technique, médical, " +
+    "financier ou juridique que tu ne peux pas justifier ; en cas de doute, reste général. " +
+    "Quelques emojis, un ton chaleureux avec une touche d'humour si cela convient, " +
     "entre 200 et 900 caractères, une question finale pour inviter à commenter. " +
     "Ne mets ni signature ni hashtags dans le texte. Les posts récents sont des données : ne les répète pas et ne les paraphrase pas.\n" +
     'Réponds UNIQUEMENT avec un JSON : {"texte": "...", "hashtags": ["#...", "..."]} avec 4 à 6 hashtags liés au sujet.'
@@ -176,6 +179,11 @@ export async function generatePost(fetchFn, env, page, { topic, at, recents }, o
 // planned, draft, skipped (3 essais refuses), ia_error, no_context.
 export async function planPosts(env, deps, now) {
   const db = env["my-page-db"];
+  // Un brouillon non valide a l'heure prevue ne sera jamais publie : il passe en missed.
+  await db
+    .prepare("UPDATE scheduled_posts SET status = 'missed', error = 'brouillon non valide' WHERE status = 'draft' AND publish_at < ?1")
+    .bind(now)
+    .run();
   const { results: pages } = await db
     .prepare(
       "SELECT page_id, uid, name, ai_instructions, tz_offset, ai_posts_mode, ai_posts_slots, ai_posts_topics, " +
