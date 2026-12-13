@@ -2,10 +2,10 @@
 // Le commentaire est une donnee NON FIABLE : il est neutralise, encadre, et la sortie est filtree.
 // Mode historique (generateReply) : le modele repond NO_REPLY quand il ne doit pas repondre.
 // Mode « repondre a tout » (generateReplyAll, REPLY_ALL=on) : meme logique que le bot facebook-manager,
-// aucun commentaire ne reste sans reponse ; une reponse invalide est remplacee par un remerciement.
+// aucune phrase de secours : si l'IA est indisponible ou renvoie une reponse invalide, rien n'est publie.
 
 const ENDPOINT = "https://api.z.ai/api/paas/v4/chat/completions";
-const MODEL = "glm-4.7-flash";
+const MODEL = "glm-4.5-flash"; // meme modele que l'ancienne appli facebook-manager
 const MAX_COMMENT = 500;
 const MAX_REPLY = 500;
 const MAX_REPLY_ALL = 280;
@@ -47,13 +47,6 @@ Utilise uniquement les informations suivantes sur la Page ; n'invente jamais de 
 `;
 };
 
-export const FALLBACKS = [
-  "Merci pour ton commentaire ! 🙏",
-  "Merci, ça fait plaisir de te lire !",
-  "Merci d'être passé par ici 🙌",
-  "Content que ça te parle, merci !",
-];
-
 const IA_SELF =
   /(g[ée]n[ée]r[ée]|[ée]crit|r[ée]dig[ée]|cr[ée][ée])\s+par\s+(une?\s+)?(ia|intelligence|chatgpt|glm|assistant)|en tant qu['e ]\s*(ia|assistant|mod[eè]le)|je suis une?\s+(ia|intelligence|assistant)|mod[eè]le de langage|\bglm\b|chatgpt|z\.ai/i;
 const PROMESSE = /promets|garantis|gratuit|offre|message priv[ée]|inbox|\bDM\b|\bMP\b|whatsapp|contactez|appelez/i;
@@ -82,22 +75,34 @@ export function validateReplyAll(r, maxLen = MAX_REPLY_ALL) {
   return null;
 }
 
-export function pickFallback(rand = Math.random) {
-  return FALLBACKS[Math.floor(rand() * FALLBACKS.length) % FALLBACKS.length];
-}
-
 async function callZai(fetchFn, env, body, sleep) {
   let res;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  let retry429 = true;
+  let retryThinking = true;
+  for (let attempt = 0; attempt < 3; attempt++) {
     res = await fetchFn(ENDPOINT, {
       method: "POST",
       headers: { Authorization: `Bearer ${env.ZAI_API_KEY}`, "Content-Type": "application/json" },
       body,
     });
     // Les modeles gratuits sont limites en concurrence : une seule nouvelle tentative.
-    if (res.status === 429 && attempt === 0) {
+    if (res.status === 429 && retry429) {
+      retry429 = false;
       await sleep(1500);
       continue;
+    }
+    // Comme facebook-manager : si le modele refuse le champ thinking, on le retire et on reessaie.
+    if (res.status === 400 && retryThinking) {
+      retryThinking = false;
+      let payload = null;
+      try {
+        payload = JSON.parse(body);
+      } catch {}
+      if (payload && payload.thinking) {
+        delete payload.thinking;
+        body = JSON.stringify(payload);
+        continue;
+      }
     }
     break;
   }
@@ -124,7 +129,7 @@ export async function generateReply(fetchFn, env, { instructions, comment }, opt
   return cleanReply(text, instructions);
 }
 
-// Mode « repondre a tout » : retourne une reponse valide, ou null (l'appelant utilise alors un remerciement).
+// Mode « repondre a tout » : retourne une reponse valide, ou null (onReject(raison) dit pourquoi ; aucune phrase de secours).
 export async function generateReplyAll(fetchFn, env, { instructions, comment, post, parent, firstName, tone, maxLen, private: isPrivate }, opts = {}) {
   const sleep = opts.sleep || defaultSleep;
   const user =
@@ -148,21 +153,26 @@ export async function generateReplyAll(fetchFn, env, { instructions, comment, po
     temperature: 0.4,
     thinking: { type: "disabled" },
   });
+  const reject = (reason) => {
+    if (opts.onReject) opts.onReject(reason);
+    return null;
+  };
   const raw = await callZai(fetchFn, env, body, sleep);
-  if (typeof raw !== "string") return null;
+  if (typeof raw !== "string") return reject("reponse vide");
   const cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, "");
   const m = cleaned.match(/\{[\s\S]*\}/);
-  if (!m) return null;
+  if (!m) return reject("pas de JSON");
   let data;
   try {
     data = JSON.parse(m[0]);
   } catch {
-    return null;
+    return reject("JSON illisible");
   }
-  if (!data || typeof data.reponse !== "string") return null;
+  if (!data || typeof data.reponse !== "string") return reject("champ reponse absent");
   const rep = data.reponse.trim();
   // La limite reglee est une consigne ; jusqu'a 280 caracteres la reponse reste acceptee.
-  return validateReplyAll(rep, Math.max(maxLenOf(maxLen), MAX_REPLY_ALL)) ? null : rep;
+  const refus = validateReplyAll(rep, Math.max(maxLenOf(maxLen), MAX_REPLY_ALL));
+  return refus ? reject("reponse refusee (" + refus + ")") : rep;
 }
 
 // Texte libre (posts programmes par l'IA) : retourne le contenu brut du modele, a analyser par l'appelant.

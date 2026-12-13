@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { encryptToken } from "../src/crypto.js";
 import { handleFeedChange, withName } from "../src/bot.js";
-import { FALLBACKS } from "../src/ai.js";
 
 const key = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
 const NOW = 1_800_000_000;
@@ -87,17 +86,18 @@ test("la Page a deja repondu dans le fil : aucune reponse", async () => {
   assert.equal(posts.length, 0);
 });
 
-test("reponse IA invalide (lien) : remerciement de remplacement", async () => {
+test("reponse IA invalide (lien) : rien n'est publie, aucune phrase de secours", async () => {
   const bad = '{"repondre":true,"reponse":"Voir https://exemple.com pour tout savoir"}';
   const { env, deps, posts } = await setup({ aiText: bad });
-  assert.equal(await handleFeedChange(env, deps, "111", comment(), NOW), "replied");
-  assert.ok(FALLBACKS.includes(posts[0].body.message));
+  assert.equal(await handleFeedChange(env, deps, "111", comment(), NOW), "ai-fail");
+  assert.equal(posts.length, 0);
 });
 
-test("IA indisponible : le commentaire recoit quand meme un remerciement", async () => {
-  const { env, deps, posts } = await setup({ aiFail: true });
-  assert.equal(await handleFeedChange(env, deps, "111", comment(), NOW), "replied");
-  assert.ok(FALLBACKS.includes(posts[0].body.message));
+test("IA indisponible : rien n'est publie, la reservation est retiree pour un nouvel essai", async () => {
+  const { env, deps, posts, db } = await setup({ aiFail: true });
+  assert.equal(await handleFeedChange(env, deps, "111", comment(), NOW), "ai-fail");
+  assert.equal(posts.length, 0);
+  assert.ok(db.calls.some((c) => c.sql.includes("DELETE FROM processed_events")));
 });
 
 test("reponse non visible dans le fil : unverified, aucune statistique", async () => {

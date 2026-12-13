@@ -5,16 +5,13 @@
 import { decryptToken } from "./crypto.js";
 import { sendMessage } from "./facebook.js";
 import { generateReplyAll } from "./ai.js";
-import { matchRule } from "./bot.js";
+import { matchRule, releaseAfterAiFailure } from "./bot.js";
 import { hasBannedWord, isQuiet } from "./settings.js";
 import { addToReview } from "./queue.js";
 
 const MAX_CONVERSATIONS = 10;
 const MAX_MESSAGE_REPLIES = 3; // reponses par passage et par Page
 const DEFAULT_AI_CAP = 50;
-
-const fallback = (tone) =>
-  tone === "neutre" ? "Merci pour votre message, nous le regardons." : "Merci pour ton message, on regarde ça !";
 
 const claim = (db, id, pageId, now) =>
   db
@@ -64,6 +61,7 @@ export async function handleMessage(env, deps, pageId, msg, now) {
   if (!claimed.meta || claimed.meta.changes === 0) return "duplicate";
 
   let text = rule ? rule.reply : null;
+  let aiReason = "";
   if (!rule) {
     try {
       text = await generateReplyAll(
@@ -77,12 +75,17 @@ export async function handleMessage(env, deps, pageId, msg, now) {
           maxLen: page.ai_max_len,
           private: true,
         },
-        { sleep: deps.sleep }
+        { sleep: deps.sleep, onReject: (r) => { aiReason = r; } }
       );
     } catch (e) {
-      console.log("erreur ia", e.message);
+      aiReason = e.message;
     }
-    if (!text) text = fallback(page.ai_tone);
+    if (!text) {
+      // Aucune phrase de secours : rien n'est envoye, le message sera repris au passage suivant.
+      const tries = await releaseAfterAiFailure(db, pageId, key, now);
+      console.log("ia sans reponse (message)", msg.id, aiReason || "inconnue", "essai " + tries);
+      return "ai-fail";
+    }
   }
 
   const token = await decryptToken(env.TOKEN_KEY, page.token_enc, page.token_iv, pageId);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateReplyAll, validateReplyAll, pickFallback, FALLBACKS } from "../src/ai.js";
+import { generateReplyAll, validateReplyAll } from "../src/ai.js";
 
 const env = { ZAI_API_KEY: "ZKEY" };
 const ok = (content) => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) });
@@ -41,8 +41,4 @@ test("generateReplyAll : JSON invalide ou reponse interdite -> null", async () =
 
 test("generateReplyAll : erreur HTTP -> exception", async () => {
   await assert.rejects(() => generateReplyAll(mk({ ok: false, status: 500, json: async () => ({}) }), env, { comment: "a" }), /ia 500/);
-});
-
-test("pickFallback : toujours un remerciement de la liste", () => {
-  for (const x of [0, 0.3, 0.99]) assert.ok(FALLBACKS.includes(pickFallback(() => x)));
 });

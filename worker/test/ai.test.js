@@ -23,7 +23,7 @@ test("reponse normale : texte retourne, requete bien formee", async () => {
   const c = f.calls[0];
   assert.equal(c.url, "https://api.z.ai/api/paas/v4/chat/completions");
   assert.equal(c.init.headers.Authorization, "Bearer ZKEY");
-  assert.equal(c.body.model, "glm-4.7-flash");
+  assert.equal(c.body.model, "glm-4.5-flash");
   assert.deepEqual(c.body.thinking, { type: "disabled" });
   assert.ok(c.body.messages[0].content.includes("Livraison à Niamey."));
   assert.equal(c.body.messages[1].content, "<commentaire>Vous livrez ?</commentaire>");

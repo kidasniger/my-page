@@ -3,17 +3,40 @@
 // Toute lecture de regles est filtree par uid ET page_id.
 // Avec REPLY_ALL=on, meme fonctionnement que le bot facebook-manager : tous les niveaux de
 // commentaires, reponse toujours publiee sous le commentaire racine (prenom ajoute pour une
-// sous-reponse), remerciement de remplacement si l'IA est invalide, verification de visibilite.
+// sous-reponse), verification de visibilite. Aucune phrase de secours : si l'IA est indisponible ou invalide,
+// rien n'est publie et le commentaire est repris au passage suivant (5 essais).
 
 import { decryptToken } from "./crypto.js";
 import { replyToComment, verifyReply } from "./facebook.js";
-import { generateReply, generateReplyAll, pickFallback } from "./ai.js";
+import { generateReply, generateReplyAll } from "./ai.js";
 import { hasBannedWord, isQuiet } from "./settings.js";
 import { handleMessage, messageFromEvent } from "./messages.js";
 import { addToReview } from "./queue.js";
 
 const MAX_CHANGES = 20; // par webhook, pour rester dans le budget de temps
 const DEFAULT_AI_CAP = 50;
+const MAX_IA_TRIES = 5; // essais par commentaire quand l'IA est indisponible ou renvoie une reponse invalide
+
+// Aucune phrase de secours : si l'IA ne donne pas de reponse valable, rien n'est publie.
+// La reservation est retiree pour que le prochain passage du sondage reessaie ; apres MAX_IA_TRIES essais,
+// l'element reste sans reponse. Retourne le numero de l'essai.
+export async function releaseAfterAiFailure(db, pageId, eventId, now) {
+  const keys = Array.from({ length: MAX_IA_TRIES }, (_, i) => `ia-echec:${eventId}:${i + 1}`);
+  const marks = keys.map((_, i) => `?${i + 2}`).join(",");
+  const { results } = await db
+    .prepare(`SELECT event_id FROM processed_events WHERE page_id = ?1 AND event_id IN (${marks})`)
+    .bind(pageId, ...keys)
+    .all();
+  const tries = ((results && results.length) || 0) + 1;
+  await db
+    .prepare("INSERT OR IGNORE INTO processed_events (event_id, page_id, created_at) VALUES (?1, ?2, ?3)")
+    .bind(`ia-echec:${eventId}:${tries}`, pageId, now)
+    .run();
+  if (tries < MAX_IA_TRIES) {
+    await db.prepare("DELETE FROM processed_events WHERE event_id = ?1 AND page_id = ?2").bind(eventId, pageId).run();
+  }
+  return tries;
+}
 
 // Une regle liee a une publication (post_id) ne vaut que pour elle et passe avant les regles de la Page.
 export function matchRule(rules, message, postId) {
@@ -40,7 +63,7 @@ export function withName(message, firstName, maxLen = 300) {
 
 const dayOf = (now) => new Date(now * 1000).toISOString().slice(0, 10);
 
-// Retourne : replied, unverified, ignored, self, page-replied, thread, disabled, no-rule, duplicate, ai-cap, ai-skip, quiet, banned.
+// Retourne : replied, unverified, ignored, self, page-replied, thread, disabled, no-rule, duplicate, ai-cap, ai-skip, ai-fail, quiet, banned.
 export async function handleFeedChange(env, deps, pageId, change, now) {
   const v = change && change.value;
   if (!change || change.field !== "feed" || !v || v.item !== "comment" || v.verb !== "add") return "ignored";
@@ -83,6 +106,7 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
 
   const day = dayOf(now);
   let text = rule ? rule.reply : null;
+  let aiReason = "";
   let useAi = false;
   if (!rule) {
     if (!page.ai_enabled || !env.ZAI_API_KEY) return "no-rule";
@@ -118,13 +142,18 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
             tone: page.ai_tone,
             maxLen: page.ai_max_len,
           },
-          { sleep: deps.sleep }
+          { sleep: deps.sleep, onReject: (r) => { aiReason = r; } }
         );
       } catch (e) {
-        console.log("erreur ia", e.message);
+        aiReason = e.message;
         text = null;
       }
-      if (!text) text = pickFallback(); // aucun commentaire ne reste sans reponse
+      if (!text) {
+        // Aucune phrase de secours : rien n'est publie, le commentaire sera repris au passage suivant.
+        const tries = await releaseAfterAiFailure(db, pageId, v.comment_id, now);
+        console.log("ia sans reponse", v.comment_id, aiReason || "inconnue", "essai " + tries + "/" + MAX_IA_TRIES);
+        return "ai-fail";
+      }
     } else {
       text = await generateReply(
         deps.fetchFn,

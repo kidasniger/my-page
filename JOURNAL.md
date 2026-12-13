@@ -274,6 +274,13 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Reste a prouver en reel : ces routes avec un vrai jeton (depuis l'appli).
 - Suite : appli Flutter (connexion Google, puis ecrans).
 
+### 2026-12-13 - Modele glm-4.5-flash et fin des phrases de secours
+- Constat (captures du proprietaire) : des reponses generiques (`Merci, ca fait plaisir de te lire !`, `Content que ca te parle, merci !`) etaient les phrases de secours codees en dur, publiees quand l'IA echouait ou renvoyait une reponse refusee par le filtre. La raison n'etait pas notee et le commentaire n'etait jamais repris. facebook-manager, lui, ne publie rien en cas d'echec et reessaie au cycle suivant.
+- Decision du proprietaire : meme modele que facebook-manager (glm-4.5-flash) et AUCUNE phrase de secours : si l'IA est indisponible, le bot ne fait rien.
+- Fait : modele glm-4.5-flash partout (reponses, Messenger, posts IA) ; retrait de FALLBACKS, pickFallback et de la phrase de secours Messenger ; IA en echec ou reponse refusee -> rien n'est publie, la reservation est retiree et le commentaire est repris au passage suivant (5 essais, marqueurs `ia-echec:<id>:<n>` dans processed_events), la raison est dans les journaux (`ia sans reponse`) ; si le modele refuse le champ thinking (HTTP 400), il est retire et la requete refaite, comme dans facebook-manager. Tests `test/ia-echec.test.js`.
+- Limites connues (non corrigees) : pour une sous-reponse, l'IA ne recoit que le commentaire racine (pas les reponses de la Page ni le reste du fil) ; le texte de la publication est tronque a 600 caracteres et une video n'est pas visible par l'IA.
+- A faire apres validation : commit, push, deploiement. Suite : envoyer le fil complet et le type de publication a l'IA, verifier ai_instructions de la vraie Page.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)
