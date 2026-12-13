@@ -279,7 +279,9 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Decision du proprietaire : meme modele que facebook-manager (glm-4.5-flash) et AUCUNE phrase de secours : si l'IA est indisponible, le bot ne fait rien.
 - Fait : modele glm-4.5-flash partout (reponses, Messenger, posts IA) ; retrait de FALLBACKS, pickFallback et de la phrase de secours Messenger ; IA en echec ou reponse refusee -> rien n'est publie, la reservation est retiree et le commentaire est repris au passage suivant (5 essais, marqueurs `ia-echec:<id>:<n>` dans processed_events), la raison est dans les journaux (`ia sans reponse`) ; si le modele refuse le champ thinking (HTTP 400), il est retire et la requete refaite, comme dans facebook-manager. Tests `test/ia-echec.test.js`.
 - Limites connues (non corrigees) : pour une sous-reponse, l'IA ne recoit que le commentaire racine (pas les reponses de la Page ni le reste du fil) ; le texte de la publication est tronque a 600 caracteres et une video n'est pas visible par l'IA.
-- A faire apres validation : commit, push, deploiement. Suite : envoyer le fil complet et le type de publication a l'IA, verifier ai_instructions de la vraie Page.
+- Resultat : 127 tests OK. Commit 382b84b, deploye (version a9f2aa29), les deux Cron sont affiches.
+- A prouver en reel : premiere reponse avec glm-4.5-flash ; journaux `ia sans reponse` si l'IA echoue ; reprise d'un commentaire apres un echec ; premier post IA de la vraie Page (15/12 a 19:00) ecrit avec le nouveau modele.
+- Suite : envoyer le fil complet et le type de publication a l'IA, verifier ai_instructions de la vraie Page.
 
 ---
 
