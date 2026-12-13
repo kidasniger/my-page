@@ -30,8 +30,8 @@ Appli Android (Flutter) + Worker Cloudflare + base D1 + Firebase (projet "my-pag
 - Routes : GET/POST `/webhook` (signature X-Hub-Signature-256 verifiee, 403 sinon), `GET /pages/connect` (en-tete `Authorization: Bearer <jeton Firebase>`, renvoie `{url}`), `/auth/facebook/callback`, `/pages`, `GET /a-traiter` (jeton Firebase, liste la file "a traiter" de l'utilisateur), `POST /posts` (jeton Firebase ; corps JSON `page_id`, `message`, `publish_at` en secondes Unix), `GET /posts` (liste, 100 max), `DELETE /posts/<id>` (annule un post en attente ou un brouillon), `POST /posts/<id>/approve` (jeton Firebase ; un brouillon a venir passe en pending), `/privacy`. Aucun CORS, et c'est voulu : l'appli mobile n'en a pas besoin.
 - Fichiers `worker/src/` : index.js (fetch + scheduled), bot.js (handleFeedChange, processWebhook, withName), poll.js (sondage Cron, likes), messages.js (Messenger), settings.js (mots interdits, heures de silence), queue.js (file "a traiter"), quota.js (pause selon le quota Facebook), posts.js (publications programmees), aiposts.js (posts ecrits par l'IA), ai.js (Z.ai GLM-4.7-Flash), facebook.js (Graph API), crypto.js (jetons de Page chiffres AES-GCM), connect.js, firebase.js, state.js, privacy.js.
 - `tools/connect.html` : page locale PROVISOIRE de connexion Firebase (Google), copie le jeton dans le presse-papiers sans l'afficher (voir procedure ci-dessous). Elle disparaitra quand l'appli Flutter fera la connexion Google et la connexion des Pages.
-- Tests : `node --test` dans `worker/` (111 tests, tous OK au 2026-12-13).
-- D1 "my-page-db" : tables `users`, `pages` (uid, page_id, name, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset, auto_like, ai_messages, paused_until, ai_posts, ai_posts_mode, ai_posts_slots, ai_posts_topics, ai_posts_signature, ai_posts_hashtags, ai_posts_links, created_at), `rules` (uid, page_id, keyword, reply, active), `stats_daily`, `processed_events` (event_id, page_id, created_at = anti-doublon), `a_traiter` (uid, page_id, kind comment|message, item_id, message, reason, done, created_at ; UNIQUE page_id+item_id), `scheduled_posts` (id, uid, page_id, message, publish_at, status draft|pending|publishing|published|error|missed|cancelled, source, post_id, error, created_at, published_at). L'ancienne table vide `scheduled_posts_old` (mauvaises colonnes) est a supprimer plus tard.
+- Tests : `node --test` dans `worker/` (114 tests, tous OK au 2026-12-13).
+- D1 "my-page-db" : tables `users`, `pages` (uid, page_id, name, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset, auto_like, ai_messages, paused_until, ai_posts, ai_posts_mode, ai_posts_slots, ai_posts_topics, ai_posts_signature, ai_posts_hashtags, ai_posts_links, created_at), `rules` (uid, page_id, keyword, reply, active, post_id), `stats_daily`, `processed_events` (event_id, page_id, created_at = anti-doublon), `a_traiter` (uid, page_id, kind comment|message, item_id, message, reason, done, created_at ; UNIQUE page_id+item_id), `scheduled_posts` (id, uid, page_id, message, publish_at, status draft|pending|publishing|published|error|missed|cancelled, source, post_id, error, created_at, published_at). L'ancienne table vide `scheduled_posts_old` (mauvaises colonnes) est a supprimer plus tard.
 - Secrets Cloudflare (noms seulement) : VERIFY_TOKEN, META_APP_SECRET, TOKEN_KEY, STATE_KEY, META_APP_ID, ZAI_API_KEY.
 - Variables `wrangler.toml` : FIREBASE_PROJECT_ID, PUBLIC_URL, FB_CONFIG_ID=1917775029603328, GRAPH_VERSION=v27.0, REPLY_ALL=on.
 - Cron : deux declencheurs. `* * * * *` : sondage des commentaires et messages, puis publication des posts arrives a echeance. `*/10 * * * *` : planification des posts IA seulement (quota de requetes separe).
@@ -86,7 +86,7 @@ Depot kidasniger/facebook-manager (Python, GitHub Actions, workflow glm-live.yml
 ## 4. Etat actuel (mis a jour le 2026-12-13)
 
 Fonctionne :
-- Worker deploye (version 22a93d21, commit 0307fdf), branche sur l'app Meta publiee "KI DAS Manager" (META_APP_ID, META_APP_SECRET, VERIFY_TOKEN mis a jour, FB_CONFIG_ID=1917775029603328). `wrangler tail` : `sondage []` chaque minute, aucune erreur ; de vrais POST /webhook arrivent (classes "ignored").
+- Worker deploye (version cd26c07b, commit aed4666), branche sur l'app Meta publiee "KI DAS Manager" (META_APP_ID, META_APP_SECRET, VERIFY_TOKEN mis a jour, FB_CONFIG_ID=1917775029603328). `wrangler tail` : `sondage []` chaque minute, aucune erreur ; de vrais POST /webhook arrivent (classes "ignored").
 - Mode REPLY_ALL=on : reponse a tous les commentaires et sous-reponses, prenom (sans doublon), contexte, remerciement de remplacement, verification de visibilite, "page_replied". Les regles a mots-cles restent prioritaires.
 - Reglages par Page : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger (testes en reel). File "a traiter" (mot interdit, teste en reel le 2026-12-12). Pause selon le quota Facebook (testee par tests automatiques, pas encore vue en reel).
 - Publications programmees : la publication par le Cron est testee en reel (2026-12-12, voir rapport). Les routes POST/GET /posts et DELETE /posts/<id> sont testees seulement par les tests automatiques (111 tests) ; le test reel se fera avec l'appli, qui enverra le jeton toute seule.
@@ -94,7 +94,7 @@ Fonctionne :
 - Brouillons (approve, annulation, expiration) et regle de prudence : deployes, testes par les tests automatiques seulement.
 - Page de test "My Page" (page_id 1489320644265977) : bot_enabled=1, ai_enabled=1, ai_daily_cap=1000, regle "prix", banned_words contient "arnaque", ai_tone=neutre.
 - Webhook "KI DAS Manager" (produit Page) : URL de rappel = `/webhook`, champ `feed` v27.0 ABONNE.
-- Page reelle "Aboubacar Sidik" (page_id 1330840526788040) : dans D1 avec bot_enabled=0, ai_enabled=0. Elle reste geree par facebook-manager. NE PAS l'activer avant d'avoir arrete facebook-manager.
+- Page reelle "Aboubacar Sidik" (page_id 1330840526788040) : ACTIVE sur My Page depuis le 2026-12-13 (bot_enabled=1, ai_enabled=1, auto_like=1, ai_messages=0, ai_posts=1 en mode auto, mar/jeu/sam 19:00 heure du Niger). facebook-manager est arrete (variable GitHub GLM_LIVE=off). Ne pas le relancer tant que My Page est active.
 - PC reinstalle le 2026-12-12 : depots sauvegardes dans D:\Projets, Git et Node installes, wrangler reconnecte.
 
 Apps Meta :
@@ -114,9 +114,9 @@ A surveiller :
 3. FAIT : Page de test reconnectee via la nouvelle app, reponses IA validees.
 4. FAIT : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger, file "a traiter", pause selon le quota, publications programmees (publication par le Cron testee en reel le 2026-12-12).
 5. FAIT : generation de posts par l'IA (aiposts.js) et brouillons a valider (2026-12-13). Test reel en mode auto reussi.
-6. A FAIRE : basculer la vraie Page : lire dans facebook-manager les reglages des posts (creneaux, sujets, signature, hashtags, liens, faits) et les decider avec le proprietaire ; desactiver d'abord glm-live.yml et le workflow de publication des posts, puis mettre bot_enabled=1 sur la Page reelle (jamais les deux bots en meme temps) ; surveiller avec `wrangler tail`.
+6. FAIT (2026-12-13) : vraie Page basculee sur My Page.
 7. A FAIRE : archiver (pas supprimer) facebook-manager ; supprimer l'ancienne app Meta "My Page" ; renommer "KI DAS Manager" en "My Page" ; supprimer la table vide scheduled_posts_old.
-8. A FAIRE : appli Flutter. Connexion Google (Firebase Auth) avec jeton recupere automatiquement et envoye dans l'en-tete Authorization, sans copie ni serveur local ; connexion des Pages ; ecrans de reglages (bot, regles, IA, statistiques, publications programmees, file "a traiter" via GET /a-traiter) relies au Worker. Ajouter d'abord au Worker une route pour marquer un element "a traiter" comme traite (done = 1). L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker. Prevoir aussi : brouillons a valider et routes de reglages des Pages (aujourd'hui modifies en SQL).
+8. A FAIRE : appli Flutter. Connexion Google (Firebase Auth) avec jeton recupere automatiquement et envoye dans l'en-tete Authorization, sans copie ni serveur local ; connexion des Pages ; ecrans de reglages (bot, regles, IA, statistiques, publications programmees, file "a traiter" via GET /a-traiter) relies au Worker. Ajouter d'abord au Worker une route pour marquer un element "a traiter" comme traite (done = 1). L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker. Prevoir aussi : brouillons a valider et routes de reglages des Pages (aujourd'hui modifies en SQL). La publication par l'IA reste optionnelle (interrupteur par Page, desactive par defaut).
 
 Reglages ajoutes dans D1 :
 `ALTER TABLE pages ADD COLUMN` : ai_tone TEXT NOT NULL DEFAULT 'chaleureux', ai_max_len INTEGER NOT NULL DEFAULT 200, banned_words TEXT NOT NULL DEFAULT '', quiet_start INTEGER, quiet_end INTEGER, tz_offset INTEGER NOT NULL DEFAULT 1 (2026-12-09) ; auto_like et ai_messages INTEGER NOT NULL DEFAULT 0 (2026-12-10) ; paused_until INTEGER (2026-12-12). Table `a_traiter` creee le 2026-12-12. Table `scheduled_posts` recreee le 2026-12-12 avec les bonnes colonnes (l'ancienne, vide, renommee `scheduled_posts_old`).
@@ -257,6 +257,16 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Fait : `rules.post_id` (vide = toute la Page) ; la regle d'une publication passe avant les regles de la Page ; Messenger ignore les regles liees a une publication. Tests `test/regles-publication.test.js`.
 - Migration D1 a appliquer AVANT le deploiement : `ALTER TABLE rules ADD COLUMN post_id TEXT`.
 - A savoir avant la bascule : keepalive.yml reactive glm-live.yml (utiliser la variable GLM_LIVE=off) ; les posts deja programmes chez Facebook par facebook-manager sortiront quand meme ; ses creneaux sont en UTC (+1 h pour le Niger).
+
+### 2026-12-13 - Bascule de la vraie Page (faite)
+- Regles par publication deployees (commit aed4666, version cd26c07b, colonne rules.post_id ajoutee).
+- Reglages repris de facebook-data : 7 sujets, signature, hashtags #KIDAS #AboubacarSidik, liens RENDRAX et portfolio, faits et ligne editoriale dans ai_instructions, ton chaleureux, 450 caracteres, likes, regle Guide sur la publication 1330840526788040_122114679063525771.
+- Arret de facebook-manager : GLM_LIVE=off puis annulation de l'execution en cours (vers 14:15). Ne pas compter sur la desactivation du workflow : keepalive.yml le reactive.
+- Posts deja programmes chez Facebook (verifies dans Meta Business Suite) : 2 photos le 13/12, hors des creneaux ; 1 en echec du 11/12. Rien supprime.
+- Activation vers 14:40. Aucune reponse en double observee. Posts IA planifies pour le 15/12 et le 17/12 (un `ia_error` a 14:50, passe au passage suivant).
+- Test reel : commentaire `Guide` sous la publication -> guide recu (capture du proprietaire).
+- A surveiller : premier post du 15/12 a 19:00 ; premieres reponses IA sur la vraie Page ; le post de samedi 19/12 ; My Page ne connait pas les anciens posts de la Page (risque de sujet repete) ; erreurs ia_error.
+- Suite : nettoyage (archiver facebook-manager et facebook-data apres quelques semaines, sans supprimer), puis appli Flutter.
 
 ---
 
