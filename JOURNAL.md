@@ -90,7 +90,7 @@ Fonctionne :
 - Mode REPLY_ALL=on : reponse a tous les commentaires et sous-reponses, prenom (sans doublon), contexte, remerciement de remplacement, verification de visibilite, "page_replied". Les regles a mots-cles restent prioritaires.
 - Reglages par Page : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger (testes en reel). File "a traiter" (mot interdit, teste en reel le 2026-12-12). Pause selon le quota Facebook (testee par tests automatiques, pas encore vue en reel).
 - Publications programmees : la publication par le Cron est testee en reel (2026-12-12, voir rapport). Les routes POST/GET /posts et DELETE /posts/<id> sont testees seulement par les tests automatiques (111 tests) ; le test reel se fera avec l'appli, qui enverra le jeton toute seule.
-- Posts ecrits par l'IA : deployes ; testes en reel en mode draft seulement (2026-12-13). Page de test : ai_posts=0 (les autres reglages de test ai_posts_* restent, sans effet).
+- Posts ecrits par l'IA : deployes ; testes en reel en mode draft puis auto (2026-12-13). Page de test : ai_posts=0 (les autres reglages de test ai_posts_* restent, sans effet).
 - Brouillons (approve, annulation, expiration) et regle de prudence : deployes, testes par les tests automatiques seulement.
 - Page de test "My Page" (page_id 1489320644265977) : bot_enabled=1, ai_enabled=1, ai_daily_cap=1000, regle "prix", banned_words contient "arnaque", ai_tone=neutre.
 - Webhook "KI DAS Manager" (produit Page) : URL de rappel = `/webhook`, champ `feed` v27.0 ABONNE.
@@ -105,7 +105,6 @@ A surveiller :
 - Temps reel : pas encore prouve qu'un commentaire arrive par webhook avant le sondage. Pas bloquant (anti-doublon par processed_events).
 - Messenger : verifier que l'identifiant de message est le meme par webhook et par sondage (risque de double reponse).
 - Erreurs 429 de Z.ai.
-- Posts IA : mode auto pas encore teste en reel.
 - Qualite des conseils ecrits par l'IA : relire les premiers posts (regle de prudence pas encore verifiee en reel).
 
 ## 5. Plan de migration (rien n'est supprime avant la fin)
@@ -114,7 +113,7 @@ A surveiller :
 2. FAIT : URI de redirection OAuth, webhook (produit Page, feed abonne), secrets, FB_CONFIG_ID deploye.
 3. FAIT : Page de test reconnectee via la nouvelle app, reponses IA validees.
 4. FAIT : ton, longueur, mots interdits, heures de silence, likes automatiques, Messenger, file "a traiter", pause selon le quota, publications programmees (publication par le Cron testee en reel le 2026-12-12).
-5. FAIT : generation de posts par l'IA (aiposts.js) et brouillons a valider (2026-12-13). Reste : un test reel en mode auto sur la Page de test.
+5. FAIT : generation de posts par l'IA (aiposts.js) et brouillons a valider (2026-12-13). Test reel en mode auto reussi.
 6. A FAIRE : basculer la vraie Page : lire dans facebook-manager les reglages des posts (creneaux, sujets, signature, hashtags, liens, faits) et les decider avec le proprietaire ; desactiver d'abord glm-live.yml et le workflow de publication des posts, puis mettre bot_enabled=1 sur la Page reelle (jamais les deux bots en meme temps) ; surveiller avec `wrangler tail`.
 7. A FAIRE : archiver (pas supprimer) facebook-manager ; supprimer l'ancienne app Meta "My Page" ; renommer "KI DAS Manager" en "My Page" ; supprimer la table vide scheduled_posts_old.
 8. A FAIRE : appli Flutter. Connexion Google (Firebase Auth) avec jeton recupere automatiquement et envoye dans l'en-tete Authorization, sans copie ni serveur local ; connexion des Pages ; ecrans de reglages (bot, regles, IA, statistiques, publications programmees, file "a traiter" via GET /a-traiter) relies au Worker. Ajouter d'abord au Worker une route pour marquer un element "a traiter" comme traite (done = 1). L'ancienne appli "KI DAS Controle" pilote facebook-manager via l'API GitHub : ses appels devront etre reecrits pour le Worker. Prevoir aussi : brouillons a valider et routes de reglages des Pages (aujourd'hui modifies en SQL).
@@ -249,6 +248,15 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Resultat : 111 tests OK. Commit 0307fdf, deploye (version 22a93d21), les deux Cron sont affiches.
 - Reste a prouver en reel : approve et annulation avec un vrai jeton (appli), expiration d'un brouillon, effet de la regle de prudence.
 - Suite : test reel en mode auto sur la Page de test, puis bascule de la vraie Page.
+
+### 2026-12-13 - Test reel des posts IA en mode auto
+- Page de test : creneau `dim 13:22`, post planifie puis publie a 13:22 sans erreur ; texte prudent, signature, 6 hashtags, aucun emoji. Page remise a ai_posts=0.
+
+### 2026-12-13 - Regles par publication
+- Besoin : facebook-manager envoie un guide quand on commente un mot sous UNE publication (automatisations_publications).
+- Fait : `rules.post_id` (vide = toute la Page) ; la regle d'une publication passe avant les regles de la Page ; Messenger ignore les regles liees a une publication. Tests `test/regles-publication.test.js`.
+- Migration D1 a appliquer AVANT le deploiement : `ALTER TABLE rules ADD COLUMN post_id TEXT`.
+- A savoir avant la bascule : keepalive.yml reactive glm-live.yml (utiliser la variable GLM_LIVE=off) ; les posts deja programmes chez Facebook par facebook-manager sortiront quand meme ; ses creneaux sont en UTC (+1 h pour le Niger).
 
 ---
 

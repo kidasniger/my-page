@@ -15,14 +15,16 @@ import { addToReview } from "./queue.js";
 const MAX_CHANGES = 20; // par webhook, pour rester dans le budget de temps
 const DEFAULT_AI_CAP = 50;
 
-export function matchRule(rules, message) {
+// Une regle liee a une publication (post_id) ne vaut que pour elle et passe avant les regles de la Page.
+export function matchRule(rules, message, postId) {
   const m = message.toLowerCase();
-  for (const r of rules) {
-    if (r.active && typeof r.keyword === "string" && r.keyword.length > 0 && m.includes(r.keyword.toLowerCase())) {
-      return r;
-    }
-  }
-  return null;
+  const hit = (r) =>
+    r.active && typeof r.keyword === "string" && r.keyword.length > 0 && m.includes(r.keyword.toLowerCase());
+  return (
+    rules.find((r) => r.post_id && String(r.post_id) === String(postId) && hit(r)) ||
+    rules.find((r) => !r.post_id && hit(r)) ||
+    null
+  );
 }
 
 // Prefixe le prenom quand la reponse est publiee sous le commentaire racine (comme with_name du bot).
@@ -64,10 +66,10 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
   if (isQuiet(page, now)) return "quiet";
 
   const { results: rules } = await db
-    .prepare("SELECT id, keyword, reply, active FROM rules WHERE page_id = ?1 AND uid = ?2 AND active = 1 ORDER BY id")
+    .prepare("SELECT id, keyword, reply, active, post_id FROM rules WHERE page_id = ?1 AND uid = ?2 AND active = 1 ORDER BY id")
     .bind(pageId, page.uid)
     .all();
-  const rule = matchRule(rules || [], v.message);
+  const rule = matchRule(rules || [], v.message, v.post_id);
 
   // Mot interdit : aucune reponse automatique (les regles a mots-cles restent prioritaires).
   if (!rule && hasBannedWord(page.banned_words, v.message)) {

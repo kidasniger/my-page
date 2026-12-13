@@ -38,7 +38,7 @@ export async function handleMessage(env, deps, pageId, msg, now) {
   if (isQuiet(page, now)) return "quiet";
 
   const { results: rules } = await db
-    .prepare("SELECT id, keyword, reply, active FROM rules WHERE page_id = ?1 AND uid = ?2 AND active = 1 ORDER BY id")
+    .prepare("SELECT id, keyword, reply, active, post_id FROM rules WHERE page_id = ?1 AND uid = ?2 AND active = 1 ORDER BY id")
     .bind(pageId, page.uid)
     .all();
   const rule = matchRule(rules || [], msg.text);
