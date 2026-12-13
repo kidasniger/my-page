@@ -6,6 +6,7 @@ import { handlePrivacy } from "./privacy.js";
 import { handleReviewList } from "./queue.js";
 import { handlePostCreate, handlePostsList, handlePostCancel, handlePostApprove, publishDue } from "./posts.js";
 import { planPosts } from "./aiposts.js";
+import { handleAppApi } from "./api.js";
 
 const enc = new TextEncoder();
 
@@ -104,6 +105,9 @@ export default {
       if (url.pathname === "/pages" && request.method === "GET") {
         return await handleListPages(request, env, deps);
       }
+
+      const api = await handleAppApi(request, env, deps);
+      if (api) return api;
 
       if (url.pathname === "/posts") {
         if (request.method === "GET") return await handlePostsList(request, env, deps);
