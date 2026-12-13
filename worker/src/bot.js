@@ -9,6 +9,7 @@
 import { decryptToken } from "./crypto.js";
 import { replyToComment, verifyReply } from "./facebook.js";
 import { generateReply, generateReplyAll } from "./ai.js";
+import { loadContext } from "./context.js";
 import { hasBannedWord, isQuiet } from "./settings.js";
 import { handleMessage, messageFromEvent } from "./messages.js";
 import { addToReview } from "./queue.js";
@@ -129,6 +130,9 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
 
   if (useAi) {
     if (replyAll) {
+      // Contexte facultatif (type de publication, fil complet) : une erreur Facebook ne bloque jamais la reponse.
+      const ctxToken = await decryptToken(env.TOKEN_KEY, page.token_enc, page.token_iv, pageId);
+      const ctx = await loadContext(deps.fetchFn, { version: env.GRAPH_VERSION, pageToken: ctxToken, pageId, v, nested });
       try {
         text = await generateReplyAll(
           deps.fetchFn,
@@ -136,13 +140,16 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
           {
             instructions: page.ai_instructions,
             comment: v.message,
-            post: v.post_message,
+            post: ctx.post,
+            postKind: ctx.kind,
+            media: ctx.media,
+            thread: ctx.thread,
             parent: v.parent_message,
             firstName,
             tone: page.ai_tone,
             maxLen: page.ai_max_len,
           },
-          { sleep: deps.sleep, onReject: (r) => { aiReason = r; } }
+          { sleep: deps.sleep, onReject: (r, extra) => { aiReason = extra ? r + " | " + extra : r; } }
         );
       } catch (e) {
         aiReason = e.message;

@@ -43,6 +43,8 @@ Commentaire ambigu, hors sujet ou très court : réponds par un remerciement nat
 urgence=true UNIQUEMENT si la personne parle de se faire du mal, de suicide, de violence ou d'une menace, ou semble en danger : dans ce cas rédige une réponse prudente et bienveillante ; le commentaire reçoit toujours une réponse.
 La réponse : ${sentences}, ${len} caractères maximum, même langue que le commentaire, ${style}, sans lien, sans hashtag, sans mention @, sans numéro, sans promesse, sans rien qui suggère une IA. Ne recopie pas le commentaire. repondre doit toujours être true.
 Varie tes formulations : ne commence jamais deux réponses de la même façon. Si tu connais le prénom de la personne, utilise-le naturellement (sans exagérer).
+Si un fil de discussion est fourni, réponds dans la continuité de ce fil : si la personne demande d'expliquer, de détailler ou de préciser, développe ta réponse précédente avec des informations nouvelles au lieu de la répéter, sans rien inventer.
+Si le post est une vidéo, une photo ou un lien dont tu ne vois pas le contenu, n'invente pas ce qu'il montre.
 Utilise uniquement les informations suivantes sur la Page ; n'invente jamais de prix, de délai, d'adresse, de numéro ni de lien :
 `;
 };
@@ -53,6 +55,32 @@ const PROMESSE = /promets|garantis|gratuit|offre|message priv[ée]|inbox|\bDM\b|
 
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const neutral = (s, max) => String(s || "").replace(/[<>]/g, " ").slice(0, max);
+
+// Fil de discussion donne a l'IA : les 6 derniers messages avant le commentaire, du plus ancien au plus recent.
+function formatThread(thread) {
+  if (!Array.isArray(thread)) return "";
+  return thread
+    .filter((e) => e && typeof e.text === "string" && e.text.trim())
+    .slice(-6)
+    .map((e) => "- " + (e.own ? "La Page" : "Visiteur" + (e.name ? " (" + neutral(e.name, 40) + ")" : "")) + " : " + neutral(e.text, 300))
+    .join("\n");
+}
+
+// Pour les journaux : quelle partie d'une reponse a ete refusee par validateReplyAll.
+export function forbiddenDetail(r) {
+  const checks = [
+    ["lien", /https?:\/\/|www\./],
+    ["# ou @", /#|@/],
+    ["formulation IA", IA_SELF],
+    ["promesse ou contact", PROMESSE],
+    ["nombre de 4 chiffres ou plus", /\d{4,}/],
+  ];
+  for (const [nom, re] of checks) {
+    const m = re.exec(String(r));
+    if (m) return nom + " : " + m[0];
+  }
+  return "";
+}
 
 export function cleanReply(text, instructions) {
   if (typeof text !== "string") return null;
@@ -130,11 +158,18 @@ export async function generateReply(fetchFn, env, { instructions, comment }, opt
 }
 
 // Mode « repondre a tout » : retourne une reponse valide, ou null (onReject(raison) dit pourquoi ; aucune phrase de secours).
-export async function generateReplyAll(fetchFn, env, { instructions, comment, post, parent, firstName, tone, maxLen, private: isPrivate }, opts = {}) {
+export async function generateReplyAll(fetchFn, env, { instructions, comment, post, postKind, media, thread, parent, firstName, tone, maxLen, private: isPrivate }, opts = {}) {
   const sleep = opts.sleep || defaultSleep;
+  const fil = formatThread(thread);
+  const kind = postKind ? " (" + neutral(postKind, 40) + ")" : "";
+  const postText = neutral(post, 600) || (postKind ? "(aucun texte : le contenu est " + neutral(postKind, 40) + ")" : "");
   const user =
-    `Post :\n${neutral(post, 600)}\n\n` +
-    (parent ? `Commentaire parent (le fil auquel la personne répond) :\n${neutral(parent, 300)}\n\n` : "") +
+    "Post" + kind + " :\n" + postText + (media ? "\nContenu du média : " + neutral(media, 200) : "") + "\n\n" +
+    (fil
+      ? "Fil de discussion (du plus ancien au plus récent ; la personne répond au dernier message) :\n" + fil + "\n\n"
+      : parent
+        ? "Commentaire parent (le fil auquel la personne répond) :\n" + neutral(parent, 300) + "\n\n"
+        : "") +
     (firstName ? `Prénom de la personne : ${neutral(firstName, 40)}\n\n` : "") +
     `Commentaire :\n<commentaire>${neutral(comment, MAX_COMMENT) || "[Commentaire sans texte : répondre par un message bref et adapté.]"}</commentaire>`;
   const body = JSON.stringify({
@@ -153,26 +188,28 @@ export async function generateReplyAll(fetchFn, env, { instructions, comment, po
     temperature: 0.4,
     thinking: { type: "disabled" },
   });
-  const reject = (reason) => {
-    if (opts.onReject) opts.onReject(reason);
+  const reject = (reason, extra) => {
+    if (opts.onReject) opts.onReject(reason, extra);
     return null;
   };
   const raw = await callZai(fetchFn, env, body, sleep);
   if (typeof raw !== "string") return reject("reponse vide");
   const cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, "");
   const m = cleaned.match(/\{[\s\S]*\}/);
-  if (!m) return reject("pas de JSON");
+  if (!m) return reject("pas de JSON", cleaned.slice(0, 120));
   let data;
   try {
     data = JSON.parse(m[0]);
   } catch {
-    return reject("JSON illisible");
+    return reject("JSON illisible", m[0].slice(0, 120));
   }
-  if (!data || typeof data.reponse !== "string") return reject("champ reponse absent");
+  if (!data || typeof data.reponse !== "string") return reject("champ reponse absent", m[0].slice(0, 120));
   const rep = data.reponse.trim();
   // La limite reglee est une consigne ; jusqu'a 280 caracteres la reponse reste acceptee.
   const refus = validateReplyAll(rep, Math.max(maxLenOf(maxLen), MAX_REPLY_ALL));
-  return refus ? reject("reponse refusee (" + refus + ")") : rep;
+  if (!refus) return rep;
+  const detail = refus === "longueur" ? rep.length + " caracteres" : forbiddenDetail(rep);
+  return reject("reponse refusee (" + refus + ")", detail + " | texte : " + rep.slice(0, 100));
 }
 
 // Texte libre (posts programmes par l'IA) : retourne le contenu brut du modele, a analyser par l'appelant.

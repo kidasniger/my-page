@@ -283,6 +283,13 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - A prouver en reel : premiere reponse avec glm-4.5-flash ; journaux `ia sans reponse` si l'IA echoue ; reprise d'un commentaire apres un echec ; premier post IA de la vraie Page (15/12 a 19:00) ecrit avec le nouveau modele.
 - Suite : envoyer le fil complet et le type de publication a l'IA, verifier ai_instructions de la vraie Page.
 
+### 2026-12-13 - Contexte complet pour l'IA et raison des refus
+- Test reel de glm-4.5-flash (apres 382b84b) : question claire au premier niveau -> bonne reponse en moins d'une minute ; reponse refusee par le filtre -> rien n'est publie, reprise une minute plus tard (essai 1/5) : le comportement sans phrase de secours est prouve. Defaut restant : « explique moi en details » sous la reponse de la Page recevait la meme reponse que la question de depart (l'IA ne voyait que le commentaire racine).
+- Constat : les webhooks reels (`webhook traite ["replied"]`) n'apportent ni le texte de la publication ni le fil : par cette voie l'IA repondait sans contexte ; seul le sondage les fournissait.
+- Fait : nouveau `worker/src/context.js` (type de publication video/photo/lien et titre du media via `attachments`, texte de la publication, fil complet : commentaire racine puis reponses, Page comprise, du plus ancien au plus recent). Le sondage fournit le fil ; pour un webhook, le Worker le lit sur Facebook (1 a 2 appels de plus). Une erreur Facebook sur ce contexte n'empeche jamais la reponse. Consigne ajoutee au prompt : continuer le fil, developper au lieu de repeter, ne pas inventer le contenu d'une video. Les journaux `ia sans reponse` indiquent maintenant le mot ou la regle refuse et le debut du texte. Tests `test/contexte.test.js`.
+- A prouver en reel : « Salut » puis « explique moi » dans un fil ; une publication video ; que les appels Facebook de contexte ne declenchent pas de pause quota ; le champ `attachments` accepte par Facebook avec le jeton de Page.
+- A faire apres validation : commit, push, deploiement.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

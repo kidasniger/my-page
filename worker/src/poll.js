@@ -8,6 +8,7 @@
 
 import { decryptToken } from "./crypto.js";
 import { handleFeedChange } from "./bot.js";
+import { threadEntries } from "./context.js";
 import { likeComment } from "./facebook.js";
 import { pollMessages } from "./messages.js";
 import { isQuiet, quietSeconds } from "./settings.js";
@@ -48,7 +49,7 @@ export async function fetchRecentComments(fetchFn, { version, pageId, pageToken,
     throw new Error(`graph feed ${data.error && data.error.code !== undefined ? data.error.code : "erreur"}`);
   }
   const out = [];
-  const add = (post, c, root) => {
+  const add = (post, c, root, thread) => {
     const ts = toEpoch(c.created_time);
     if (!c.id || typeof c.message !== "string" || c.message.length === 0) return;
     if (!Number.isFinite(ts) || ts < since) return;
@@ -61,6 +62,7 @@ export async function fetchRecentComments(fetchFn, { version, pageId, pageToken,
       ts,
       rootId: root ? root.id : null,
       parentMessage: root ? root.message || "" : "",
+      thread: thread || [],
     });
   };
   for (const post of Array.isArray(data.data) ? data.data : []) {
@@ -75,7 +77,9 @@ export async function fetchRecentComments(fetchFn, { version, pageId, pageToken,
         }
       }
       if (!pageReplied) add(post, root, null);
-      for (const r of replies) add(post, r, root);
+      for (const r of replies) {
+        add(post, r, root, threadEntries([root, ...replies], { pageId, excludeId: r.id, beforeTs: toEpoch(r.created_time) }));
+      }
     }
   }
   out.sort((a, b) => b.ts - a.ts);
@@ -181,6 +185,7 @@ export async function pollPages(env, deps, now, handle = handleFeedChange) {
             message: c.message,
             post_message: c.postMessage,
             parent_message: c.parentMessage,
+            thread: c.thread,
           },
         };
         try {

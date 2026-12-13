@@ -75,7 +75,7 @@ export async function handleMessage(env, deps, pageId, msg, now) {
           maxLen: page.ai_max_len,
           private: true,
         },
-        { sleep: deps.sleep, onReject: (r) => { aiReason = r; } }
+        { sleep: deps.sleep, onReject: (r, extra) => { aiReason = extra ? r + " | " + extra : r; } }
       );
     } catch (e) {
       aiReason = e.message;
