@@ -290,6 +290,14 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - A prouver en reel : « Salut » puis « explique moi » dans un fil ; une publication video ; que les appels Facebook de contexte ne declenchent pas de pause quota ; le champ `attachments` accepte par Facebook avec le jeton de Page.
 - A faire apres validation : commit, push, deploiement.
 
+### 2026-12-13 - Delai maximal de l'IA et consignes du prompt
+- Test reel apres c6f8908 : le fil complet fonctionne (« explique moi en details » comprend qu'on parle du raccourci pour copier ; aucune erreur `contexte publication indisponible`, donc Facebook accepte `attachments`). Attention : sur le web Facebook affiche les reponses dans un autre ordre que sur mobile ; se fier a l'horodatage mobile.
+- Defauts restants : la reponse detaillee decrivait ce que « montre la video » (invente : l'IA ne voit pas la video) au lieu d'expliquer ; un avertissement `waitUntil() tasks did not complete` (limite de 30 s apres la reponse du webhook) est apparu a 21:14.
+- Constat : les instructions de la vraie Page (ai_instructions) sont courtes et neutres (identite, RENDRAX, portfolio, ton, langue) ; elles ne poussent pas a la promotion. Elles contiennent « Longueur des posts variable... quelques emojis », qui ne concerne que les posts.
+- Fait : l'appel a l'IA est coupe apres 20 s (`ia delai depasse`, le commentaire est libere et repris au passage suivant, 5 essais) ; prompt : ne jamais decrire ce que contient une video ou une photo au-dela du texte du post, ne pas renvoyer vers la video, expliquer soi-meme quand on demande d'expliquer, les consignes de posts ne valent pas pour les reponses. Tests `test/delai.test.js`.
+- A prouver en reel : « explique moi » donne une vraie explication ; plus d'avertissement waitUntil ; version deployee de c6f8908 a noter (`npx wrangler deployments list`).
+- A faire apres validation : commit, push, deploiement.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

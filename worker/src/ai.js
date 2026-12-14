@@ -44,7 +44,9 @@ urgence=true UNIQUEMENT si la personne parle de se faire du mal, de suicide, de 
 La réponse : ${sentences}, ${len} caractères maximum, même langue que le commentaire, ${style}, sans lien, sans hashtag, sans mention @, sans numéro, sans promesse, sans rien qui suggère une IA. Ne recopie pas le commentaire. repondre doit toujours être true.
 Varie tes formulations : ne commence jamais deux réponses de la même façon. Si tu connais le prénom de la personne, utilise-le naturellement (sans exagérer).
 Si un fil de discussion est fourni, réponds dans la continuité de ce fil : si la personne demande d'expliquer, de détailler ou de préciser, développe ta réponse précédente avec des informations nouvelles au lieu de la répéter, sans rien inventer.
-Si le post est une vidéo, une photo ou un lien dont tu ne vois pas le contenu, n'invente pas ce qu'il montre.
+Si le post est une vidéo, une photo ou un lien dont tu ne vois pas le contenu, n'invente pas ce qu'il montre : ne décris jamais ce que contient la vidéo ou la photo au-delà de ce que dit le texte du post, et ne renvoie pas la personne vers la vidéo pour répondre à sa question.
+Si la personne demande d'expliquer ou de détailler quelque chose, explique-le concrètement toi-même (étapes, exemple court) avec ce que tu sais avec certitude, sans formule creuse.
+Les consignes de longueur ou d'emojis des POSTS, dans les informations ci-dessous, ne s'appliquent pas aux réponses : suis la longueur indiquée plus haut.
 Utilise uniquement les informations suivantes sur la Page ; n'invente jamais de prix, de délai, d'adresse, de numéro ni de lien :
 `;
 };
@@ -103,16 +105,23 @@ export function validateReplyAll(r, maxLen = MAX_REPLY_ALL) {
   return null;
 }
 
-async function callZai(fetchFn, env, body, sleep) {
+async function callZai(fetchFn, env, body, sleep, timeoutMs = 0) {
   let res;
+  const deadline = timeoutMs ? Date.now() + timeoutMs : 0; // delai total, retours compris
   let retry429 = true;
   let retryThinking = true;
   for (let attempt = 0; attempt < 3; attempt++) {
-    res = await fetchFn(ENDPOINT, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.ZAI_API_KEY}`, "Content-Type": "application/json" },
-      body,
-    });
+    try {
+      res = await fetchFn(ENDPOINT, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.ZAI_API_KEY}`, "Content-Type": "application/json" },
+        body,
+        signal: deadline ? AbortSignal.timeout(Math.max(1000, deadline - Date.now())) : undefined,
+      });
+    } catch (e) {
+      if (deadline && e && (e.name === "TimeoutError" || e.name === "AbortError")) throw new Error("ia delai depasse");
+      throw e;
+    }
     // Les modeles gratuits sont limites en concurrence : une seule nouvelle tentative.
     if (res.status === 429 && retry429) {
       retry429 = false;
@@ -192,7 +201,8 @@ export async function generateReplyAll(fetchFn, env, { instructions, comment, po
     if (opts.onReject) opts.onReject(reason, extra);
     return null;
   };
-  const raw = await callZai(fetchFn, env, body, sleep);
+  // 20 s maximum : au-dela, le traitement du webhook serait coupe par Cloudflare (30 s) et le commentaire resterait bloque.
+  const raw = await callZai(fetchFn, env, body, sleep, opts.timeoutMs === undefined ? 20000 : opts.timeoutMs);
   if (typeof raw !== "string") return reject("reponse vide");
   const cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, "");
   const m = cleaned.match(/\{[\s\S]*\}/);
