@@ -81,7 +81,7 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
   const page = await db
     .prepare(
       "SELECT uid, token_enc, token_iv, bot_enabled, ai_enabled, ai_instructions, ai_daily_cap, " +
-        "ai_tone, ai_max_len, banned_words, quiet_start, quiet_end, tz_offset FROM pages WHERE page_id = ?1"
+        "ai_tone, ai_max_len, ai_persona, banned_words, quiet_start, quiet_end, tz_offset FROM pages WHERE page_id = ?1"
     )
     .bind(pageId)
     .first();
@@ -148,6 +148,7 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
             firstName,
             tone: page.ai_tone,
             maxLen: page.ai_max_len,
+            persona: page.ai_persona,
           },
           { sleep: deps.sleep, onReject: (r, extra) => { aiReason = extra ? r + " | " + extra : r; } }
         );

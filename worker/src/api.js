@@ -35,6 +35,7 @@ const SETTINGS = {
   ai_messages: flag,
   auto_like: flag,
   ai_instructions: text(3000),
+  ai_persona: text(4000),
   ai_daily_cap: int(0, 1000),
   ai_tone: oneOf("chaleureux", "neutre", "direct"),
   ai_max_len: int(80, 450),

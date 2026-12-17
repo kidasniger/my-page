@@ -11,7 +11,7 @@ test("validateReplyAll : memes interdits que le bot facebook-manager", () => {
   assert.equal(validateReplyAll("Merci pour ton message !"), null);
   assert.equal(validateReplyAll("ok"), "longueur");
   assert.equal(validateReplyAll("a".repeat(281)), "longueur");
-  for (const bad of ["Voir https://x.com", "Écris sur WhatsApp svp", "C'est gratuit pour toi", "Appelle le 227123456", "Merci #top", "Merci @awa", "Je suis une IA"]) {
+  for (const bad of ["Voir https://x.com", "Écris sur WhatsApp svp", "Contactez-nous vite", "Appelle le 227123456", "Merci #top", "Merci @awa", "Je suis une IA"]) {
     assert.equal(validateReplyAll(bad), "contenu interdit", bad);
   }
 });

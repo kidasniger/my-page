@@ -54,7 +54,7 @@ test("prompt : sans fil, l'ancien commentaire parent est utilise", async () => {
 });
 
 test("forbiddenDetail : dit quelle partie est refusee", () => {
-  assert.ok(forbiddenDetail("C'est gratuit pour toi").includes("gratuit"));
+  assert.ok(forbiddenDetail("Contactez-nous vite").includes("Contactez"));
   assert.ok(forbiddenDetail("Voir https://x.com").startsWith("lien"));
   assert.ok(forbiddenDetail("Appelle le 227123456").includes("227123456"));
   assert.equal(forbiddenDetail("Merci beaucoup !"), "");
@@ -62,15 +62,15 @@ test("forbiddenDetail : dit quelle partie est refusee", () => {
 
 test("onReject : raison, mot refuse et debut du texte", async () => {
   const seen = [];
-  const f = async () => okAi(J("C'est gratuit pour toi !"));
+  const f = async () => okAi(J("Contactez-nous vite !"));
   const out = await generateReplyAll(f, { ZAI_API_KEY: "Z" }, { comment: "a" }, {
     ...NOSLEEP,
     onReject: (r, extra) => seen.push([r, extra]),
   });
   assert.equal(out, null);
   assert.equal(seen[0][0], "reponse refusee (contenu interdit)");
-  assert.ok(seen[0][1].includes("promesse ou contact : gratuit"));
-  assert.ok(seen[0][1].includes("texte : C'est gratuit"));
+  assert.ok(seen[0][1].includes("promesse ou contact : Contactez"));
+  assert.ok(seen[0][1].includes("texte : Contactez-nous"));
 });
 
 test("threadEntries : ordre, vides ignores, commentaire courant et suivants exclus", () => {
