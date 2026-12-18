@@ -15,8 +15,8 @@ test("prompt : bot = oui, pas de question à chaque réponse, menus non inventé
   const sys = calls[0].messages[0].content;
   assert.ok(sys.includes("réponds honnêtement OUI"));
   assert.ok(sys.includes("« oui, je suis l'assistant de la Page »") && sys.includes("(jamais « non »)"));
-  assert.ok(sys.includes("Ne termine pas chaque réponse par une question"));
-  assert.ok(sys.includes("ne reprends jamais la même question"));
+  assert.ok(sys.includes("N'ajoute PAS de question"));
+  assert.ok(sys.includes("ne relance pas sur le sujet de la publication"));
   assert.ok(sys.includes("Garde le même tutoiement ou vouvoiement du début à la fin"));
-  assert.ok(sys.includes("sans inventer les noms exacts des menus ou des boutons"));
+  assert.ok(sys.includes("jamais de « > »"));
 });

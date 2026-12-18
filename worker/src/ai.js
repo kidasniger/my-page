@@ -28,7 +28,18 @@ const TONES = {
 
 const maxLenOf = (v) => (Number.isInteger(v) ? Math.min(Math.max(v, 80), 450) : MAX_REPLY_ALL);
 
-const systemAll = (tone, maxLen, persona) => {
+// Angle tire au hasard pour chaque reponse : deux commentaires identiques ne recoivent pas la meme reponse mot pour mot.
+const ANGLES = [
+  "très courte (5 à 10 mots)",
+  "sobre et sincère",
+  "enjouée, avec un emoji",
+  "avec une pointe d'humour",
+  "directe et concrète",
+  "chaleureuse et personnelle",
+];
+const pickAngle = () => ANGLES[Math.floor(Math.random() * ANGLES.length)];
+
+const systemAll = (tone, maxLen, persona, angle) => {
   const len = maxLenOf(maxLen);
   const sentences = len <= 140 ? "1 phrase" : len <= 280 ? "1 à 2 phrases" : "2 à 3 phrases";
   const style = TONES[tone] || TONES.chaleureux;
@@ -41,11 +52,12 @@ const systemAll = (tone, maxLen, persona) => {
       'Réponds UNIQUEMENT avec un JSON : {"urgence": false, "reponse": "..."}.',
       "Lis le commentaire dans le contexte de la publication et du fil, puis réponds comme une personne qui discute, même si tu ne connais pas bien le sujet : réagis, demande, plaisante, donne ton avis ou explique avec ce que tu sais avec certitude. Reste dans le sujet de la publication ; si le commentaire n'a aucun rapport avec elle, réponds-y brièvement et naturellement, sans développer hors sujet.",
       "Si la personne demande d'expliquer, de détailler ou de préciser, explique-le concrètement toi-même (étapes, exemple court), sans formule creuse. Réponds dans la continuité du fil : ne répète jamais ta réponse précédente, apporte du nouveau.",
-      "Honnêteté : n'invente aucun fait précis (prix, délai, adresse, numéro, lien, chiffre, événement). Si tu ne sais pas, dis-le simplement ou pose une question. Pour un pas-à-pas, donne le principe sans inventer les noms exacts des menus ou des boutons (ils changent selon l'appareil et l'application), puis propose d'aider sur un cas précis. Ne décris jamais ce que contient une vidéo ou une photo au-delà du texte de la publication, et ne renvoie pas la personne vers la vidéo pour répondre à sa question.",
+      "Honnêteté : n'invente aucun fait précis (prix, délai, adresse, numéro, lien, chiffre, événement). Si tu ne sais pas, dis-le simplement ou pose une question. Pour un pas-à-pas, explique le principe en une ou deux phrases sans écrire de chemin de menus (jamais de « > » ni de noms exacts de menus ou de boutons : ils changent selon l'appareil et l'application), puis propose de guider la personne sur son cas précis. Ne décris jamais ce que contient une vidéo ou une photo au-delà du texte de la publication, et ne renvoie pas la personne vers la vidéo pour répondre à sa question.",
       "Si on te demande si tu es un robot, un bot ou une IA, réponds honnêtement OUI : dis simplement « oui, je suis l'assistant de la Page » (jamais « non »), puis reviens au sujet, sans rien ajouter sur ton fonctionnement.",
       "Critique, moquerie ou insulte : réponds calmement, avec respect et sans polémique. urgence=true UNIQUEMENT si la personne parle de se faire du mal, de suicide, de violence ou d'une menace, ou semble en danger : écris alors une réponse prudente et bienveillante.",
-      "Forme : " + sentences + ", " + len + " caractères maximum, même langue que le commentaire, sans lien, sans hashtag, sans mention @, sans numéro de téléphone, sans promesse. Ne termine pas chaque réponse par une question : un compliment ou un remerciement appelle un simple remerciement ; ne pose une question que si elle est vraiment utile, et ne reprends jamais la même question d'une réponse à l'autre. Garde le même tutoiement ou vouvoiement du début à la fin. Ne recopie pas le commentaire. Varie tes formulations, ne commence jamais deux réponses de la même façon. Si tu connais le prénom de la personne, utilise-le naturellement (sans exagérer).",
+      "Forme : " + sentences + ", " + len + " caractères maximum, même langue que le commentaire, sans lien, sans hashtag, sans mention @, sans numéro de téléphone, sans promesse. N'ajoute PAS de question : une réponse à un remerciement, un compliment, une réaction courte ou une question sur toi (par exemple « tu es un bot ? ») ne contient aucune question et se termine par un point ou un point d'exclamation. Réponds seulement à ce que la personne dit ; ne relance pas sur le sujet de la publication si elle ne l'a pas abordé. Une question de ta part n'est permise que si la conversation en a vraiment besoin, et jamais la même qu'une réponse précédente. Garde le même tutoiement ou vouvoiement du début à la fin. Ne recopie pas le commentaire. Varie tes formulations, ne commence jamais deux réponses de la même façon. Si tu connais le prénom de la personne, utilise-le naturellement (sans exagérer).",
       "Ton par défaut : " + style + ".",
+      angle ? "Angle de cette réponse (pour varier) : " + angle + "." : "",
       perso
         ? "Ta personnalité et ta manière de répondre (suis-la fidèlement, y compris les exemples ; elle passe avant le ton par défaut) :\n" + perso
         : "",
@@ -62,6 +74,8 @@ const IA_SELF =
 const PROMESSE = /promets|garantis|message priv[ée]|inbox|\bDM\b|\bMP\b|whatsapp|contactez|appelez/i;
 // Numero de telephone : 6 chiffres de suite ou plus, ou 4 groupes de 2 chiffres. Les annees et les prix de 4 chiffres restent permis.
 const PHONE = /\d{6,}|(\d{2}[ .-]){3,}\d{2}/;
+// Chemin de menus (« A > B > C ») : le modele en invente ; la reponse est refusee et reprise au passage suivant.
+const MENU = /\s>\s/;
 
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const neutral = (s, max) => String(s || "").replace(/[<>]/g, " ").slice(0, max);
@@ -84,6 +98,7 @@ export function forbiddenDetail(r) {
     ["formulation IA", IA_SELF],
     ["promesse ou contact", PROMESSE],
     ["numéro de téléphone", PHONE],
+    ["chemin de menus", MENU],
   ];
   for (const [nom, re] of checks) {
     const m = re.exec(String(r));
@@ -107,10 +122,30 @@ export function validateReplyAll(r, maxLen = MAX_REPLY_ALL) {
   if (typeof r !== "string") return "longueur";
   const t = r.trim();
   if (t.length < 5 || t.length > maxLen) return "longueur";
-  if (/https?:\/\/|www\.|#|@/.test(t) || IA_SELF.test(t) || PROMESSE.test(t) || PHONE.test(t)) {
+  if (/https?:\/\/|www\.|#|@/.test(t) || IA_SELF.test(t) || PROMESSE.test(t) || PHONE.test(t) || MENU.test(t)) {
     return "contenu interdit";
   }
   return null;
+}
+
+// Mise en forme sans changer le fond : le modele ignore parfois les consignes du prompt.
+// - question sur la nature du bot (« tu es un bot ? ») : seule la premiere phrase est gardee ;
+// - commentaire sans point d'interrogation : la question de relance finale est retiree si la reponse a une autre phrase.
+export function tidyReply(reply, comment) {
+  const c = String(comment || "");
+  const text = String(reply || "").trim();
+  const sentences = [];
+  for (const part of text.split(/(?<=[.!?…])\s+/).filter(Boolean)) {
+    // Un emoji seul reste collé à la phrase qui le précède.
+    if (sentences.length && /^[\s\p{Extended_Pictographic}\uFE0F]+$/u.test(part)) sentences[sentences.length - 1] += " " + part;
+    else sentences.push(part);
+  }
+  if (sentences.length < 2) return text;
+  const asksIdentity = c.includes("?") && /\b(bot|robot|ia|chatgpt|intelligence artificielle|humain)\b/i.test(c);
+  if (asksIdentity) return sentences[0];
+  const last = sentences[sentences.length - 1];
+  if (!c.includes("?") && /\?[\s\p{Extended_Pictographic}\uFE0F]*$/u.test(last)) return sentences.slice(0, -1).join(" ");
+  return text;
 }
 
 async function callZai(fetchFn, env, body, sleep, timeoutMs = 0) {
@@ -195,7 +230,7 @@ export async function generateReplyAll(fetchFn, env, { instructions, comment, po
       {
         role: "system",
         content:
-          systemAll(tone, maxLen, persona) +
+          systemAll(tone, maxLen, persona, opts.angle === undefined ? pickAngle() : opts.angle) +
           (instructions || "(aucune information particulière : n'invente rien)") +
           (isPrivate ? "\nIci, le « commentaire » est un MESSAGE PRIVÉ Messenger : réponds à ce message et ne parle pas de commentaire." : ""),
       },
@@ -222,7 +257,7 @@ export async function generateReplyAll(fetchFn, env, { instructions, comment, po
     return reject("JSON illisible", m[0].slice(0, 120));
   }
   if (!data || typeof data.reponse !== "string") return reject("champ reponse absent", m[0].slice(0, 120));
-  const rep = data.reponse.trim();
+  const rep = tidyReply(data.reponse.trim(), comment);
   // La limite reglee est une consigne ; jusqu'a 280 caracteres la reponse reste acceptee.
   const refus = validateReplyAll(rep, Math.max(maxLenOf(maxLen), MAX_REPLY_ALL));
   if (!refus) return rep;
