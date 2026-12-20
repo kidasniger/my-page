@@ -148,6 +148,41 @@ export function tidyReply(reply, comment) {
   return text;
 }
 
+const normText = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+// Meme reponse (ou presque) : memes mots a 80 % pres.
+function sameReply(a, b) {
+  const x = normText(a);
+  const y = normText(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const A = new Set(x.split(" "));
+  const B = new Set(y.split(" "));
+  let common = 0;
+  for (const word of A) if (B.has(word)) common++;
+  return common / (A.size + B.size - common) >= 0.8;
+}
+
+// Texte d'un message precedent de la Page, dans le fil, qui ressemble a la reponse proposee (sinon "").
+function repeatedOwnReply(rep, thread) {
+  if (!Array.isArray(thread)) return "";
+  const hit = thread.find((e) => e && e.own && typeof e.text === "string" && sameReply(rep, e.text));
+  return hit ? hit.text : "";
+}
+
+export async function generateReplyAll(fetchFn, env, args, opts = {}) {
+  const first = await generateReplyOnce(fetchFn, env, args, opts);
+  const dup = first ? repeatedOwnReply(first, args.thread) : "";
+  if (!dup) return first;
+  // Deuxieme essai : autre angle, et la reponse deja donnee est rappelee pour ne pas la reprendre.
+  const second = await generateReplyOnce(fetchFn, env, args, { ...opts, avoid: dup, angle: pickAngle() });
+  if (!second || repeatedOwnReply(second, args.thread)) {
+    if (opts.onReject) opts.onReject("reponse refusee (repetition)", "texte : " + String(second || first).slice(0, 100));
+    return null;
+  }
+  return second;
+}
+
 async function callZai(fetchFn, env, body, sleep, timeoutMs = 0) {
   let res;
   const deadline = timeoutMs ? Date.now() + timeoutMs : 0; // delai total, retours compris
@@ -210,7 +245,7 @@ export async function generateReply(fetchFn, env, { instructions, comment }, opt
 }
 
 // Mode « repondre a tout » : retourne une reponse valide, ou null (onReject(raison) dit pourquoi ; aucune phrase de secours).
-export async function generateReplyAll(fetchFn, env, { instructions, comment, post, postKind, media, thread, parent, firstName, tone, maxLen, persona, private: isPrivate }, opts = {}) {
+async function generateReplyOnce(fetchFn, env, { instructions, comment, post, postKind, media, thread, parent, firstName, tone, maxLen, persona, private: isPrivate }, opts = {}) {
   const sleep = opts.sleep || defaultSleep;
   const fil = formatThread(thread);
   const kind = postKind ? " (" + neutral(postKind, 40) + ")" : "";
@@ -232,6 +267,7 @@ export async function generateReplyAll(fetchFn, env, { instructions, comment, po
         content:
           systemAll(tone, maxLen, persona, opts.angle === undefined ? pickAngle() : opts.angle) +
           (instructions || "(aucune information particulière : n'invente rien)") +
+          (opts.avoid ? "\nTa réponse précédente à ce même genre de message était : « " + neutral(opts.avoid, 300) + " ». Écris cette fois une réponse DIFFÉRENTE : autres mots, autre tournure, plus courte." : "") +
           (isPrivate ? "\nIci, le « commentaire » est un MESSAGE PRIVÉ Messenger : réponds à ce message et ne parle pas de commentaire." : ""),
       },
       { role: "user", content: user },
