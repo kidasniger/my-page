@@ -8,7 +8,7 @@
 
 ## 1. Objectif
 
-Une application Android (Flutter) où n'importe quel propriétaire de Page Facebook peut :
+Une application Android (Kotlin, Jetpack Compose) où n'importe quel propriétaire de Page Facebook peut : (décision du 2026-12-22 : Kotlin au lieu de Flutter)
 
 1. se connecter avec Facebook et choisir sa Page ;
 2. activer un bot qui répond aux commentaires et aux messages Messenger ;
@@ -41,7 +41,7 @@ Facebook (commentaire / message)
 Flux de l'appli :
 
 ```
-Appli Flutter → connexion Facebook via Firebase Auth → jeton d'identité (ID token)
+Appli Android → connexion Google via Firebase Auth → jeton d'identité (ID token)
    → appel du Worker avec ce jeton → le Worker vérifie le jeton (clés publiques Google)
    → lit / écrit dans D1 uniquement les données de cet utilisateur
 ```
@@ -80,7 +80,7 @@ Les messages Messenger suivent le même chemin. Si l'utilisateur coupe son bot, 
 
 ```mermaid
 sequenceDiagram
-    participant A as Appli Flutter
+    participant A as Appli Android
     participant F as Firebase Auth
     participant W as Worker Cloudflare
     participant D as D1
@@ -159,7 +159,7 @@ Décision du 2026-12-06 : **on ne supprime rien**. Les dépôts `facebook-manage
 - [ ] 1.1 Choisir le **nom** du projet et un logo provisoire (le dépôt pourra être renommé ; GitHub redirige l'ancienne adresse)
 - [ ] 1.2 Créer l'arborescence au fil des phases (les dossiers vides ne sont pas suivis par Git) :
   ```
-  /app          Flutter (Android)
+  /android      Application Android (Kotlin, Jetpack Compose)
   /worker       Cloudflare Worker (JavaScript/TypeScript)
   /worker/migrations   fichiers SQL de la base D1
   /firebase     firebase.json, pages légales (Authentication + Hosting seulement)
@@ -223,21 +223,21 @@ Décision du 2026-12-06 : **on ne supprime rien**. Les dépôts `facebook-manage
 - [ ] 6.3 Modèles de réponses prêts à l'emploi (FR / EN)
 - [ ] 6.4 **Option IA** (plus tard) : brancher un service d'IA avec offre gratuite ; vérifier ses limites et ses conditions avant de s'engager
 
-### Phase 7 — Appli Flutter
+### Phase 7 — Appli Android (Kotlin, Jetpack Compose)
 
-- [ ] 7.1 Squelette : thème, navigation, FR / EN
-- [ ] 7.2 Connexion Facebook + Firebase Auth
-- [ ] 7.3 Écran « Mes Pages » : connecter, déconnecter, activer ou couper le bot
+- [x] 7.1 Squelette (2026-12-22) : thème bleu clair/sombre, connexion Google (Credential Manager + Firebase Auth), écran « Mes Pages », carte « Mise à jour ». Le dossier est `android/` (package `com.kidas.mypage`)
+- [x] 7.8 Mécanisme de mise à jour repris de MusicPro (2026-12-22) : vérification de la dernière Release GitHub au démarrage et à la demande, comparaison de version (`1.0-bN`), téléchargement avec progression dans le cache, installation via FileProvider ; voir `updater/AppUpdateManager.kt`
+- [ ] 7.2 Connexion des Pages Facebook via le flux Meta du Worker (fait côté écran : bouton « Connecter une Page » ; à valider en réel)
+- [ ] 7.3 Écran « Mes Pages » : activer ou couper le bot (aujourd'hui lecture seule)
 - [ ] 7.4 Écran « Règles » : créer, modifier, tester une règle
 - [ ] 7.5 Écran « Publications » : composer, programmer
 - [ ] 7.6 Écran « Statistiques » : réponses envoyées, messages reçus (depuis `stats_daily`)
 - [ ] 7.7 Écran « Réglages » : langue, thème, suppression du compte et des données
-- [ ] 7.8 Mise à jour de l'appli via les Releases GitHub (vérification de version, somme SHA-256, signature identique)
 
 ### Phase 8 — CI/CD (GitHub Actions, usage autorisé)
 
-- [ ] 8.1 `tests.yml` : analyse + tests Flutter et Worker à chaque push
-- [ ] 8.2 `build-apk.yml` : APK signé + somme SHA-256 + Release (secrets : `KEYSTORE_B64`, `KEYSTORE_PASSWORD`)
+- [ ] 8.1 `tests.yml` : analyse + tests Worker (et tests unitaires de l'appli quand il y en aura) à chaque push
+- [x] 8.2 `build-release.yml` (2026-12-22) : APK signé + somme SHA-256 + Release GitHub automatique à chaque push sur `main` (version `1.0-b<run_number>`, tag `v1.0-b<run_number>`, notes tirées du corps du commit ; secrets : `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, `GOOGLE_SERVICES_B64` — le mécanisme est celui de MusicPro)
 - [ ] 8.3 `deploy-worker.yml` : déploiement avec Wrangler et migrations D1 (secret : jeton d'API Cloudflare)
 - [ ] 8.4 `deploy-firebase.yml` : déploiement de l'hébergement
 - [ ] 8.5 Protéger la branche `main` ; aucun workflow planifié qui fait tourner le bot
@@ -289,6 +289,7 @@ Décision du 2026-12-06 : **on ne supprime rien**. Les dépôts `facebook-manage
 - [x] Cloudflare Workers pour le moteur, **D1 pour la base de données** (Firestore abandonné)
 - [x] Firebase Spark uniquement pour la connexion et l'hébergement
 - [x] Anciens dépôts (`facebook-manager`, `facebook-data`) conservés tels quels ; nouveau projet dans `my-page` recréé neuf
+- [x] Application en **Kotlin (Jetpack Compose)** au lieu de Flutter, dans `android/` (décision du 2026-12-22) ; mécanisme de mise à jour repris de MusicPro : vérification des Releases GitHub au démarrage, téléchargement avec progression, installation, Release créée automatiquement par `build-release.yml`
 
 **Ouvertes**
 

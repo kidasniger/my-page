@@ -10,14 +10,13 @@ service-account*.json
 node_modules/
 .wrangler/
 
-# Flutter / Android
-.dart_tool/
+# Android
 build/
-.flutter-plugins
-.flutter-plugins-dependencies
 local.properties
 .gradle/
+.kotlin/
 *.apk
+google-services.json
 
 # Éditeurs
 .idea/

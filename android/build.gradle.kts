@@ -1,0 +1,6 @@
+// Build racine du projet Android My Page.
+plugins {
+  alias(libs.plugins.android.application) apply false
+  alias(libs.plugins.kotlin.compose) apply false
+  alias(libs.plugins.google.services) apply false
+}
