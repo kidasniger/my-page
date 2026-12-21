@@ -11,7 +11,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   val releaseVersionCode = project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 1
-  // Version de base utilisee par le workflow build-release.yml (grep defaultVersionName).
+  // Version de base lue par le workflow CI (serveur : 1.0-b<numero de run>).
   val defaultVersionName = "1.0"
   val releaseVersionName = project.findProperty("versionName")?.toString() ?: defaultVersionName
   // Client OAuth Web pour la connexion Google (-secret du workflow WEB_CLIENT_ID, sinon
