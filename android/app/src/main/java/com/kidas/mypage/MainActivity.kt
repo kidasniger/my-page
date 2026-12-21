@@ -89,7 +89,7 @@ fun Root() {
             updateInfo = currentUpdate,
             downloadState = downloadState,
             onDismiss = { dismissedVersion = currentUpdate.latestVersion },
-            onDownloadAndInstall = { url -> updateManager.downloadAndInstallApk(url) },
+            onDownloadAndInstall = { url -> scope.launch { updateManager.downloadAndInstallApk(url) } },
             onInstallExisting = { updateManager.installDownloadedApk() }
         )
     }

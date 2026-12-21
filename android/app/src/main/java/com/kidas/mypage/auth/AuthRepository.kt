@@ -7,11 +7,10 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.auth
 import com.kidas.mypage.BuildConfig
 import kotlinx.coroutines.tasks.await
 
@@ -23,10 +22,10 @@ class AuthRepository(private val context: Context) {
     // Firebase n'est initialise que si google-services.json est present
     // (le plugin google-services est en mode WARN : le build marche sans).
     val firebaseReady: Boolean
-        get() = Firebase.getApps(context).isNotEmpty()
+        get() = FirebaseApp.getApps(context).isNotEmpty()
 
     val firebaseAuth: FirebaseAuth?
-        get() = if (firebaseReady) Firebase.auth else null
+        get() = if (firebaseReady) FirebaseAuth.getInstance() else null
 
     val currentUser: FirebaseUser?
         get() = firebaseAuth?.currentUser

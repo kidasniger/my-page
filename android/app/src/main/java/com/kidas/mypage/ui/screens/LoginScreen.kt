@@ -64,7 +64,7 @@ fun LoginScreen(auth: AuthRepository) {
         Text(
             text = "My Page",
             fontSize = 30.sp,
-            fontWeight = FontWeight.w800,
+            fontWeight = FontWeight.W800,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))

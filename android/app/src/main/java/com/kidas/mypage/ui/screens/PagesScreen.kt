@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,7 +89,7 @@ fun PagesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Mes Pages", fontWeight = FontWeight.w800) },
+                title = { Text("Mes Pages", fontWeight = FontWeight.W800) },
                 actions = {
                     IconButton(onClick = { scope.launch { auth.signOut() } }) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Se déconnecter")
@@ -188,7 +189,7 @@ private fun UpdateCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Mise à jour",
-                    fontWeight = FontWeight.w700,
+                    fontWeight = FontWeight.W700,
                     fontSize = 16.sp
                 )
             }
@@ -220,7 +221,7 @@ private fun UpdateCard(
                     Text(
                         text = "Nouvelle version v${state.latestVersion} disponible",
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.w700
+                        fontWeight = FontWeight.W700
                     )
                 }
                 is UpdateCheckState.Error -> {
