@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.google.firebase.auth.FirebaseAuth
 import com.kidas.mypage.auth.AuthRepository
 import com.kidas.mypage.ui.components.AppUpdateDialog
+import com.kidas.mypage.ui.screens.Intro
 import com.kidas.mypage.ui.screens.LoginScreen
 import com.kidas.mypage.ui.screens.PagesScreen
 import com.kidas.mypage.ui.theme.MyPageTheme
@@ -30,7 +31,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MyPageTheme {
-                Root()
+                Intro { Root() }
             }
         }
     }
