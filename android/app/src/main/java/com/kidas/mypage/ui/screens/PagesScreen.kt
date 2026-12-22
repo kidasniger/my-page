@@ -30,6 +30,16 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -70,6 +80,42 @@ fun PagesScreen(
     var refreshing by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf(false) }
     var connectError by remember { mutableStateOf<String?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var toEnable by remember { mutableStateOf<WorkerApi.Page?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var botError by remember { mutableStateOf<String?>(null) }
+
+    // Apres l'envoi, on relit le serveur : l'interrupteur montre toujours l'etat reel.
+    fun setBot(page: WorkerApi.Page, enabled: Boolean) {
+        scope.launch {
+            saving = true
+            botError = null
+            try {
+                api.setBot(page.pageId, enabled)
+            } catch (e: Exception) {
+                botError = "Le changement n'a pas été confirmé. Vérifie ta connexion."
+            }
+            try {
+                pages = api.pages()
+            } catch (e: Exception) {
+                botError = "État du bot inconnu. Tire vers le bas pour actualiser."
+            }
+            saving = false
+        }
+    }
+
+    toEnable?.let { page ->
+        AlertDialog(
+            onDismissRequest = { toEnable = null },
+            title = { Text("Activer le bot sur ${page.name} ?") },
+            text = { Text("Si cette Page est encore gérée par facebook-manager, chaque personne recevra deux réponses.") },
+            confirmButton = {
+                TextButton(onClick = { toEnable = null; setBot(page, true) }) { Text("Activer le bot") }
+            },
+            dismissButton = { TextButton(onClick = { toEnable = null }) { Text("Annuler") } }
+        )
+    }
 
     fun load() {
         scope.launch {
@@ -87,16 +133,6 @@ fun PagesScreen(
     LaunchedEffect(Unit) { load() }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Mes Pages", fontWeight = FontWeight.W800) },
-                actions = {
-                    IconButton(onClick = { scope.launch { auth.signOut() } }) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Se déconnecter")
-                    }
-                }
-            )
-        }
     ) { padding ->
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -125,20 +161,67 @@ fun PagesScreen(
                     item { Text("Aucune Page connectée pour le moment.") }
                 }
                 val list = pages
-                if (list != null) {
-                    items(list.size, key = { list[it].pageId }) { i ->
-                        val p = list[i]
-                        Card {
-                            ListItem(
-                                headlineContent = { Text(p.name) },
-                                supportingContent = {
-                                    Text(if (p.botEnabled) "Bot activé" else "Bot en pause")
-                                },
-                                leadingContent = {
-                                    Icon(Icons.Outlined.Flag, contentDescription = null)
-                                }
+                val current = list?.firstOrNull { it.pageId == selectedId } ?: list?.firstOrNull()
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.linearGradient(listOf(Color(0xFF0A66FF), Color(0xFF00A0FF))),
+                                RoundedCornerShape(20.dp)
                             )
+                            .padding(16.dp)
+                    ) {
+                        val prenom = auth.currentUser?.displayName?.substringBefore(" ").orEmpty()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Bonjour $prenom".trim(), color = Color.White, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { scope.launch { auth.signOut() } }) {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Se déconnecter", tint = Color.White)
+                            }
                         }
+                        Box {
+                            TextButton(onClick = { menuOpen = true }, enabled = current != null && !saving) {
+                                Text(
+                                    (current?.name ?: "Aucune Page") + "  ▾",
+                                    color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.W800
+                                )
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                list.orEmpty().forEach { p ->
+                                    DropdownMenuItem(
+                                        text = { Text(p.name) },
+                                        onClick = { selectedId = p.pageId; menuOpen = false; botError = null }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (current != null) {
+                    item {
+                        Card {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        if (current.botEnabled) "Le bot répond" else "Le bot est en pause",
+                                        fontWeight = FontWeight.W700
+                                    )
+                                    Text(
+                                        if (current.botEnabled) "My Page agit sur cette Page." else "My Page n'envoie rien sur cette Page.",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = current.botEnabled,
+                                    enabled = !saving,
+                                    onCheckedChange = { on -> if (on) toEnable = current else setBot(current, false) }
+                                )
+                            }
+                        }
+                        botError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 }
                 item {

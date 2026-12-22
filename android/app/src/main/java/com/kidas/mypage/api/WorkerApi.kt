@@ -4,6 +4,8 @@ import com.kidas.mypage.auth.AuthRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
@@ -54,4 +56,18 @@ class WorkerApi(private val auth: AuthRepository) {
 
     // GET /pages/connect -> { url: "https://..." } ; a ouvrir dans le navigateur.
     suspend fun connectUrl(): String = get("/pages/connect").getString("url")
+
+    // PATCH /pages/<id>/settings : active ou met en pause le bot.
+    suspend fun setBot(pageId: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("bot_enabled", enabled).toString()
+            .toRequestBody("application/json".toMediaType())
+        val request = Request.Builder()
+            .url("$BASE/pages/$pageId/settings")
+            .header("Authorization", "Bearer ${auth.idToken()}")
+            .patch(body)
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("erreur ${response.code}")
+        }
+    }
 }
