@@ -357,6 +357,11 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Limites : les anciens elements n'ont pas ces informations ; message recu par webhook sans nom d'auteur ; message par sondage avec le prenom seul.
 - A tester en reel avec un nouveau commentaire, apres la decision de Facebook sur le compte.
 
+### 2026-12-23 - Publications (ecran 8)
+- Fait : onglets Programmees, Brouillons, Publiees, etats vides, bouton +.
+- Ajout hors maquette : les posts en echec ou manques sont affiches dans Programmees avec une etiquette rouge.
+- Manque : nombre de "J'aime" des posts publies (non enregistre par le serveur) ; ecrans 12 et 13 a faire.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

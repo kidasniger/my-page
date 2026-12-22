@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +41,18 @@ fun MpCard(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         content = content
     )
+}
+
+// .fab de la maquette : carre arrondi en degrade.
+@Composable
+fun BoutonNouveau(onClick: () -> Unit) {
+    val forme = RoundedCornerShape(20.dp)
+    Box(
+        Modifier.size(58.dp).shadow(8.dp, forme).clip(forme)
+            .background(Brush.linearGradient(listOf(Color(0xFF0A66FF), Color(0xFF00A0FF))))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(Icons.Outlined.Add, "Nouvelle publication", Modifier.size(26.dp), tint = Color.White) }
 }
 
 // .tabbar de la maquette : point bleu sous l'onglet actif, badge sur A traiter.

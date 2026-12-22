@@ -100,6 +100,20 @@ class WorkerApi(private val auth: AuthRepository) {
         }
     }
 
+    data class Publication(
+        val id: Int, val pageId: String, val message: String,
+        val publishAt: Long, val ia: Boolean, val statut: String
+    )
+
+    suspend fun publications(): List<Publication> {
+        val a = get("/posts").getJSONArray("posts")
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Publication(o.getInt("id"), o.optString("page_id"), o.optString("message"),
+                o.optLong("publish_at"), o.optString("source") == "ai", o.optString("status"))
+        }
+    }
+
     suspend fun traiter(id: Int) = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("$BASE/a-traiter/$id/done")
             .header("Authorization", "Bearer ${auth.idToken()}")

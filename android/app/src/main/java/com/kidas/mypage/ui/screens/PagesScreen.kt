@@ -2,6 +2,7 @@ package com.kidas.mypage.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.Button
 import com.kidas.mypage.ui.components.BarreDuBas
+import com.kidas.mypage.ui.components.BoutonNouveau
 import com.kidas.mypage.ui.components.MpCard
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Description
@@ -171,6 +173,7 @@ fun PagesScreen(
         "Réglages" to Icons.Outlined.Settings
     )
 
+    var pubTab by rememberSaveable { mutableStateOf(0) }
     var detail by remember { mutableStateOf<WorkerApi.Item?>(null) }
     detail?.let { item ->
         DetailScreen(api, item) { detail = null }
@@ -178,7 +181,12 @@ fun PagesScreen(
     }
 
     Scaffold(
-        bottomBar = { BarreDuBas(onglets, tab, aTraiter) { tab = it } }
+        bottomBar = { BarreDuBas(onglets, tab, aTraiter) { tab = it } },
+        floatingActionButton = {
+            if (tab == 2 && currentId != null) BoutonNouveau {
+                Toast.makeText(context, "L'écran Nouvelle publication arrive bientôt.", Toast.LENGTH_SHORT).show()
+            }
+        }
     ) { padding ->
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -222,7 +230,10 @@ fun PagesScreen(
                 if (tab == 1 && currentId != null) item {
                     ATraiterScreen(api, currentId, refreshing, onCount = { aTraiter = it }, onOpen = { detail = it })
                 }
-                if (tab in 2..3) {
+                if (tab == 2 && currentId != null) item {
+                    PublicationsScreen(api, currentId, refreshing, pubTab) { pubTab = it }
+                }
+                if (tab == 3) {
                     item { Text(onglets[tab].first + " : bientôt disponible.") }
                 }
                 if (tab == 4)
