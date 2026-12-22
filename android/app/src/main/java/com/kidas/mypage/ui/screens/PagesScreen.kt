@@ -75,6 +75,7 @@ fun PagesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val api = remember { WorkerApi(auth) }
+    var showConnect by rememberSaveable { mutableStateOf(false) }
     var pages by remember { mutableStateOf<List<WorkerApi.Page>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
@@ -132,6 +133,11 @@ fun PagesScreen(
 
     LaunchedEffect(Unit) { load() }
 
+    if (showConnect) {
+        ConnectScreen(api) { showConnect = false; load() }
+        return
+    }
+
     Scaffold(
     ) { padding ->
         PullToRefreshBox(
@@ -179,6 +185,8 @@ fun PagesScreen(
                                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Se déconnecter", tint = Color.White)
                             }
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            current?.let { PageIcon(it.picture, it.name) }
                         Box {
                             TextButton(onClick = { menuOpen = true }, enabled = current != null && !saving) {
                                 Text(
@@ -190,10 +198,12 @@ fun PagesScreen(
                                 list.orEmpty().forEach { p ->
                                     DropdownMenuItem(
                                         text = { Text(p.name) },
+                                        leadingIcon = { PageIcon(p.picture, p.name) },
                                         onClick = { selectedId = p.pageId; menuOpen = false; botError = null }
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -225,28 +235,8 @@ fun PagesScreen(
                     }
                 }
                 item {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                connecting = true
-                                connectError = null
-                                try {
-                                    val url = api.connectUrl()
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                } catch (e: Exception) {
-                                    connectError = "Connexion à Facebook impossible. Réessaie."
-                                }
-                                connecting = false
-                            }
-                        },
-                        enabled = !connecting,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (connecting) "Ouverture..." else "Connecter une Page")
-                    }
-                    connectError?.let {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(it, color = MaterialTheme.colorScheme.error)
+                    Button(onClick = { showConnect = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Connecter une Page")
                     }
                 }
                 item {

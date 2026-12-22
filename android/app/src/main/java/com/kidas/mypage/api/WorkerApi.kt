@@ -21,7 +21,7 @@ class WorkerApi(private val auth: AuthRepository) {
         const val BASE = "https://my-page-worker.aboubacarsidikmoussagarba8720.workers.dev"
     }
 
-    data class Page(val pageId: String, val name: String, val botEnabled: Boolean)
+    data class Page(val pageId: String, val name: String, val botEnabled: Boolean, val picture: String = "")
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -42,20 +42,35 @@ class WorkerApi(private val auth: AuthRepository) {
     }
 
     // GET /pages -> { pages: [{ page_id, name, bot_enabled }] }
-    suspend fun pages(): List<Page> {
-        val arr = get("/pages").getJSONArray("pages")
+    suspend fun pages(): List<Page> = lire("/pages")
+
+    suspend fun available(): List<Page> = lire("/pages/available")
+
+    suspend fun choose(pageId: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("page_id", pageId).toString()
+            .toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url("$BASE/pages/choose")
+            .header("Authorization", "Bearer ${auth.idToken()}").post(body).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("erreur ${response.code}")
+        }
+    }
+
+    private suspend fun lire(path: String): List<Page> {
+        val arr = get(path).getJSONArray("pages")
         return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             Page(
                 pageId = o.optString("page_id"),
                 name = o.optString("name"),
-                botEnabled = o.optInt("bot_enabled") == 1
+                botEnabled = o.optInt("bot_enabled") == 1,
+                picture = if (o.isNull("picture")) "" else o.optString("picture")
             )
         }
     }
 
     // GET /pages/connect -> { url: "https://..." } ; a ouvrir dans le navigateur.
-    suspend fun connectUrl(): String = get("/pages/connect").getString("url")
+    suspend fun connectUrl(): String = get("/pages/connect?choix=1").getString("url")
 
     // PATCH /pages/<id>/settings : active ou met en pause le bot.
     suspend fun setBot(pageId: String, enabled: Boolean) = withContext(Dispatchers.IO) {
