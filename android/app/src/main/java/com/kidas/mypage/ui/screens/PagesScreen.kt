@@ -29,6 +29,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -138,7 +145,34 @@ fun PagesScreen(
         return
     }
 
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var stats by remember { mutableStateOf<WorkerApi.Accueil?>(null) }
+    val currentId = (pages?.firstOrNull { it.pageId == selectedId } ?: pages?.firstOrNull())?.pageId
+    LaunchedEffect(currentId, tab, pages) {
+        stats = null
+        if (tab == 0 && currentId != null) stats = runCatching { api.accueil(currentId) }.getOrNull()
+    }
+    val onglets = listOf(
+        "Accueil" to Icons.Default.Home,
+        "À traiter" to Icons.Default.Inbox,
+        "Publications" to Icons.Default.CalendarMonth,
+        "Réponses" to Icons.Default.Forum,
+        "Réglages" to Icons.Default.Settings
+    )
+
     Scaffold(
+        bottomBar = {
+            NavigationBar {
+                onglets.forEachIndexed { i, (nom, icone) ->
+                    NavigationBarItem(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        icon = { Icon(icone, contentDescription = null) },
+                        label = { Text(nom, fontSize = 11.sp, maxLines = 1) }
+                    )
+                }
+            }
+        }
     ) { padding ->
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -168,6 +202,7 @@ fun PagesScreen(
                 }
                 val list = pages
                 val current = list?.firstOrNull { it.pageId == selectedId } ?: list?.firstOrNull()
+                if (tab == 0) {
                 item {
                     Column(
                         modifier = Modifier
@@ -234,12 +269,54 @@ fun PagesScreen(
                         botError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 }
+                if (current != null) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            listOf(
+                                Triple(stats?.replies, "Réponses aujourd'hui", 3),
+                                Triple(stats?.aTraiter, "À traiter", 1),
+                                Triple(stats?.posts?.size, "Posts à venir", 2)
+                            ).forEach { (valeur, nom, cible) ->
+                                Card(onClick = { tab = cible }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text(valeur?.toString() ?: "–", fontSize = 24.sp, fontWeight = FontWeight.W800)
+                                        Text(nom, fontSize = 12.sp, lineHeight = 15.sp, minLines = 2)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Prochaines publications", fontWeight = FontWeight.W700)
+                                val posts = stats?.posts
+                                if (posts == null) Text("Chargement impossible ou en cours.")
+                                else if (posts.isEmpty()) Text("Aucune publication prévue.")
+                                posts?.take(2)?.forEach { p ->
+                                    Column {
+                                        Text(
+                                            java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.FRANCE).format(java.util.Date(p.publishAt * 1000)),
+                                            color = MaterialTheme.colorScheme.primary, fontSize = 13.sp
+                                        )
+                                        Text(p.message, maxLines = 2)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+                if (tab in 1..3) {
+                    item { Text(onglets[tab].first + " : bientôt disponible.") }
+                }
+                if (tab == 4 || (tab == 0 && list?.isEmpty() == true))
                 item {
                     Button(onClick = { showConnect = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Connecter une Page")
                     }
                 }
-                item {
+                if (tab == 4) item {
                     UpdateCard(updateManager, updateCheckState, onCheckUpdates)
                 }
             }

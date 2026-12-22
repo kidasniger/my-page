@@ -177,7 +177,17 @@ async function deleteById(db, sql, id, uid) {
   return changed(r) ? json({ ok: true }) : json({ error: "not_found" }, 404);
 }
 
+async function getStats(db, uid, id, now) {
+  const day = new Date(now * 1000).toISOString().slice(0, 10);
+  const row = await db
+    .prepare("SELECT replies, messages FROM stats_daily WHERE uid = ?1 AND page_id = ?2 AND day = ?3")
+    .bind(uid, id, day)
+    .first();
+  return json({ replies: (row?.replies || 0) + (row?.messages || 0) });
+}
+
 const ROUTES = [
+  ["GET", /^\/pages\/(\d+)\/stats$/, (q, db, uid, id, now) => getStats(db, uid, id, now)],
   ["GET", /^\/pages\/(\d+)\/settings$/, (q, db, uid, id) => getSettings(db, uid, id)],
   ["PATCH", /^\/pages\/(\d+)\/settings$/, (q, db, uid, id, now) => patchSettings(q, db, uid, id, now)],
   ["GET", /^\/pages\/(\d+)\/rules$/, (q, db, uid, id) => listRules(db, uid, id)],
