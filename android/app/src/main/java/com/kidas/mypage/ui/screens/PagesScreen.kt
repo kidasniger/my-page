@@ -171,6 +171,12 @@ fun PagesScreen(
         "Réglages" to Icons.Outlined.Settings
     )
 
+    var detail by remember { mutableStateOf<WorkerApi.Item?>(null) }
+    detail?.let { item ->
+        DetailScreen(api, item) { detail = null }
+        return
+    }
+
     Scaffold(
         bottomBar = { BarreDuBas(onglets, tab, aTraiter) { tab = it } }
     ) { padding ->
@@ -213,7 +219,10 @@ fun PagesScreen(
                         onConnect = { showConnect = true }
                     )
                 }
-                if (tab in 1..3) {
+                if (tab == 1 && currentId != null) item {
+                    ATraiterScreen(api, currentId, refreshing, onCount = { aTraiter = it }, onOpen = { detail = it })
+                }
+                if (tab in 2..3) {
                     item { Text(onglets[tab].first + " : bientôt disponible.") }
                 }
                 if (tab == 4)

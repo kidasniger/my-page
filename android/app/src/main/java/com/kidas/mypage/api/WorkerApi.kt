@@ -85,6 +85,30 @@ class WorkerApi(private val auth: AuthRepository) {
         return Accueil(stats.getInt("replies"), aTraiter, posts, stats.optLong("paused_until"))
     }
 
+    data class Item(
+        val id: Int, val pageId: String, val message: Boolean, val itemId: String,
+        val texte: String, val date: Long, val auteur: String, val mot: String, val publication: String
+    )
+
+    suspend fun aTraiter(): List<Item> {
+        val a = get("/a-traiter").getJSONArray("items")
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            fun s(k: String) = if (o.isNull(k)) "" else o.optString(k)
+            Item(o.getInt("id"), s("page_id"), s("kind") == "message", s("item_id"),
+                s("message"), o.optLong("created_at"), s("author"), s("word"), s("post_title"))
+        }
+    }
+
+    suspend fun traiter(id: Int) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$BASE/a-traiter/$id/done")
+            .header("Authorization", "Bearer ${auth.idToken()}")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("erreur ${response.code}")
+        }
+    }
+
     // GET /pages/connect -> { url: "https://..." } ; a ouvrir dans le navigateur.
     suspend fun connectUrl(): String = get("/pages/connect?choix=1").getString("url")
 
