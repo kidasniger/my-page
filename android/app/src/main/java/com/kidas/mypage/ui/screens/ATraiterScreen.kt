@@ -162,11 +162,15 @@ fun DetailScreen(api: WorkerApi, item: WorkerApi.Item, onBack: () -> Unit) {
         }
         MpCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Box(Modifier.size(46.dp).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
+                    if (item.auteur.isBlank()) Icon(Icons.Outlined.Person, null, tint = Color.White)
+                    else Text(item.auteur.take(1).uppercase(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.W800)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(item.auteur.ifBlank { "Auteur inconnu" }, fontSize = 16.sp, fontWeight = FontWeight.W700)
                     Text(heure(item.date) + " · " + if (item.message) "Message privé" else "Commentaire", fontSize = 13.5.sp, color = c.onSurfaceVariant)
                 }
-                Etiquette("")
+                Etiquette(item.mot)
             }
         }
         MpCard(Modifier.fillMaxWidth()) { Text(item.texte, Modifier.padding(16.dp), fontSize = 16.sp, lineHeight = 25.sp) }
@@ -176,12 +180,14 @@ fun DetailScreen(api: WorkerApi, item: WorkerApi.Item, onBack: () -> Unit) {
                 Text(item.publication, fontSize = 14.5.sp, fontWeight = FontWeight.W700)
             }
         }
+        Row(Modifier.fillMaxWidth().background(Color(0xFFFFF7E8), RoundedCornerShape(16.dp)).padding(14.dp)) {
+        Icon(Icons.Outlined.WarningAmber, null, Modifier.padding(end = 10.dp).size(18.dp), tint = Color(0xFFF59E0B))
         Text(
             "Mis de côté automatiquement : ce texte contient " +
                 (if (item.mot.isBlank()) "un mot interdit" else "le mot interdit « ${item.mot} »") + ". L'IA n'y a pas répondu.",
-            Modifier.fillMaxWidth().background(Color(0xFFFFF7E8), RoundedCornerShape(16.dp)).padding(14.dp),
             color = Color(0xFF8A5600), fontSize = 14.sp
         )
+        }
         Button(
             enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp),
             onClick = {
@@ -196,13 +202,19 @@ fun DetailScreen(api: WorkerApi, item: WorkerApi.Item, onBack: () -> Unit) {
                     }
                 }
             }
-        ) { Text("Marquer comme traité", fontWeight = FontWeight.W700) }
+        ) {
+            Icon(Icons.Outlined.Check, null, Modifier.padding(end = 9.dp).size(18.dp))
+            Text("Marquer comme traité", fontWeight = FontWeight.W700)
+        }
         FilledTonalButton(
             modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp),
             onClick = {
                 val url = if (item.message) "https://business.facebook.com/latest/inbox" else "https://www.facebook.com/" + item.itemId
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             }
-        ) { Text("Voir sur Facebook") }
+        ) {
+            Icon(Icons.Outlined.OpenInNew, null, Modifier.padding(end = 9.dp).size(18.dp))
+            Text("Voir sur Facebook", fontWeight = FontWeight.W700)
+        }
     }
 }

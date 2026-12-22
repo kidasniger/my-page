@@ -9,8 +9,8 @@
 import { decryptToken } from "./crypto.js";
 import { replyToComment, verifyReply } from "./facebook.js";
 import { generateReply, generateReplyAll } from "./ai.js";
-import { loadContext } from "./context.js";
-import { hasBannedWord, isQuiet } from "./settings.js";
+import { loadContext, fetchPostInfo } from "./context.js";
+import { hasBannedWord, findBannedWord, isQuiet } from "./settings.js";
 import { handleMessage, messageFromEvent } from "./messages.js";
 import { addToReview } from "./queue.js";
 
@@ -101,7 +101,19 @@ export async function handleFeedChange(env, deps, pageId, change, now) {
       .prepare("INSERT OR IGNORE INTO processed_events (event_id, page_id, created_at) VALUES (?1, ?2, ?3)")
       .bind(v.comment_id, pageId, now)
       .run();
-    await addToReview(db, { uid: page.uid, pageId, kind: "comment", itemId: v.comment_id, message: v.message, reason: "mot interdit", now });
+    // Titre de la publication : un echec de lecture n'empeche pas la mise de cote.
+    let postTitle = "";
+    try {
+      const pageToken = await decryptToken(env.TOKEN_KEY, page.token_enc, page.token_iv, pageId);
+      const info = await fetchPostInfo(deps.fetchFn, { version: env.GRAPH_VERSION, postId: v.post_id, pageToken });
+      postTitle = (info.message || info.media).slice(0, 120);
+    } catch (e) {
+      console.log("publication illisible", e.message);
+    }
+    await addToReview(db, {
+      uid: page.uid, pageId, kind: "comment", itemId: v.comment_id, message: v.message, reason: "mot interdit", now,
+      author: String(v.from?.name || ""), word: findBannedWord(page.banned_words, v.message), postTitle,
+    });
     return "banned";
   }
 

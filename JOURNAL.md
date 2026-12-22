@@ -352,6 +352,11 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Fait : couleurs, cartes et barre du bas (9f2123f) ; Accueil selon l'ecran 6 ; /pages/<id>/stats renvoie paused_until (test stats.test.js). Pas de migration.
 - Provisoire : la cloche affiche un message (pas de notifications) ; "Nouvelle publication" et "Ajouter une regle" ouvrent les onglets ; deconnexion deplacee dans Reglages.
 
+### 2026-12-22 - A traiter (ecrans 7 et 11)
+- Fait : liste, glisser pour traiter, detail (445592a) ; auteur, mot interdit et titre de la publication enregistres (migration 0004_a_traiter.sql).
+- Limites : les anciens elements n'ont pas ces informations ; message recu par webhook sans nom d'auteur ; message par sondage avec le prenom seul.
+- A tester en reel avec un nouveau commentaire, apres la decision de Facebook sur le compte.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

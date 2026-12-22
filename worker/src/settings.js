@@ -12,6 +12,12 @@ export function hasBannedWord(list, text) {
     .some((w) => w.length >= 2 && t.includes(w));
 }
 
+// Le mot interdit trouve, tel qu'il est ecrit dans les reglages ("" si aucun).
+export function findBannedWord(list, text) {
+  const words = String(list || "").split(/[,\n]/).map((w) => w.trim());
+  return words.find((w) => hasBannedWord(w, text)) || "";
+}
+
 const isHour = (h) => Number.isInteger(h) && h >= 0 && h <= 23;
 
 // Duree de la plage de silence en secondes (0 = pas de silence). La plage peut passer minuit.

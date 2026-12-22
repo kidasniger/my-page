@@ -4,13 +4,13 @@
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } });
 
-export async function addToReview(db, { uid, pageId, kind, itemId, message, reason, now }) {
+export async function addToReview(db, { uid, pageId, kind, itemId, message, reason, now, author = "", word = "", postTitle = "" }) {
   await db
     .prepare(
-      "INSERT OR IGNORE INTO a_traiter (uid, page_id, kind, item_id, message, reason, created_at) " +
-        "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
+      "INSERT OR IGNORE INTO a_traiter (uid, page_id, kind, item_id, message, reason, created_at, author, word, post_title) " +
+        "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
     )
-    .bind(uid, pageId, kind, String(itemId), String(message).slice(0, 1000), reason, now)
+    .bind(uid, pageId, kind, String(itemId), String(message).slice(0, 1000), reason, now, author, word, postTitle)
     .run();
 }
 
@@ -26,7 +26,7 @@ export async function handleReviewList(request, env, deps) {
   if (!uid) return json({ error: "unauthorized" }, 401);
   const { results } = await env["my-page-db"]
     .prepare(
-      "SELECT id, page_id, kind, item_id, message, reason, created_at FROM a_traiter " +
+      "SELECT id, page_id, kind, item_id, message, reason, created_at, author, word, post_title FROM a_traiter " +
         "WHERE uid = ?1 AND done = 0 ORDER BY created_at DESC LIMIT 100"
     )
     .bind(uid)

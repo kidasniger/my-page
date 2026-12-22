@@ -28,7 +28,7 @@ test("a traiter : commentaire avec mot interdit enregistre, aucune reponse", asy
   const change = { field: "feed", value: { item: "comment", verb: "add", comment_id: "c9", post_id: "p1", parent_id: "p1", from: { id: "9", name: "Awa D" }, message: "C'est une ARNAQUE" } };
   assert.equal(await handleFeedChange(env, {}, "111", change, NOW), "banned");
   const q = db.calls.find((c) => c.sql.includes("INTO a_traiter"));
-  assert.deepEqual(q.args, ["u1", "111", "comment", "c9", "C'est une ARNAQUE", "mot interdit", NOW]);
+  assert.deepEqual(q.args, ["u1", "111", "comment", "c9", "C'est une ARNAQUE", "mot interdit", NOW, "Awa D", "arnaque", ""]);
 });
 
 test("a traiter : message prive avec mot interdit enregistre", async () => {
