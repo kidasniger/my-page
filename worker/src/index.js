@@ -1,5 +1,6 @@
 import { getGoogleKeys, verifyFirebaseToken } from "./firebase.js";
 import { handleCallback, handleConnectUrl, handleListPages } from "./connect.js";
+import { handleAvailable, handleChoose } from "./choix.js";
 import { processWebhook } from "./bot.js";
 import { pollPages } from "./poll.js";
 import { handlePrivacy } from "./privacy.js";
@@ -96,6 +97,12 @@ export default {
         return new Response("OK", { status: 200 });
       }
 
+      if (url.pathname === "/pages/available" && request.method === "GET") {
+        return await handleAvailable(request, env, deps);
+      }
+      if (url.pathname === "/pages/choose" && request.method === "POST") {
+        return await handleChoose(request, env, deps);
+      }
       if (url.pathname === "/pages/connect" && request.method === "GET") {
         return await handleConnectUrl(request, env, deps);
       }

@@ -56,7 +56,7 @@ export async function toLongLived(fetchFn, { version, appId, appSecret, token })
 // Premiere page de resultats seulement (100 Pages maximum) : suffisant pour la v1.
 export async function listPages(fetchFn, { version, userToken }) {
   const d = await graphGet(fetchFn, version, "me/accounts", {
-    fields: "id,name,access_token",
+    fields: "id,name,access_token,picture{url}",
     limit: "100",
     access_token: userToken,
   });

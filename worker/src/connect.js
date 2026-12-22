@@ -4,6 +4,7 @@
 
 import { encryptToken } from "./crypto.js";
 import { signState, verifyState } from "./state.js";
+import { proposer } from "./choix.js";
 import { buildLoginUrl, exchangeCode, toLongLived, listPages, subscribePage } from "./facebook.js";
 
 const SUBSCRIBED_FIELDS = "feed,messages,messaging_postbacks";
@@ -34,7 +35,9 @@ async function authenticate(request, deps) {
 export async function handleConnectUrl(request, env, deps) {
   const uid = await authenticate(request, deps);
   if (!uid) return json({ error: "unauthorized" }, 401);
-  const state = await signState(env.STATE_KEY, { uid, exp: nowSec() + STATE_TTL, n: crypto.randomUUID() });
+  const state = await signState(env.STATE_KEY, { uid, exp: nowSec() + STATE_TTL, n: crypto.randomUUID(),
+    choix: new URL(request.url).searchParams.get("choix") === "1",
+  });
   const url = buildLoginUrl({
     appId: env.META_APP_ID,
     configId: env.FB_CONFIG_ID,
@@ -80,6 +83,8 @@ export async function handleCallback(request, env, deps) {
     .bind(payload.uid, now)
     .run();
 
+  if (payload.choix) return proposer(env, db, payload.uid, pages, now);
+
   let connected = 0;
   let skipped = 0;
   for (const p of pages) {
@@ -122,7 +127,7 @@ export async function handleListPages(request, env, deps) {
   const uid = await authenticate(request, deps);
   if (!uid) return json({ error: "unauthorized" }, 401);
   const { results } = await env["my-page-db"]
-    .prepare("SELECT page_id, name, bot_enabled FROM pages WHERE uid = ?1")
+    .prepare("SELECT page_id, name, bot_enabled, picture FROM pages WHERE uid = ?1")
     .bind(uid)
     .all();
   return json({ pages: results });
