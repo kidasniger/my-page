@@ -177,11 +177,11 @@ fun PagesScreen(
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { load() },
-            modifier = Modifier.padding(padding)
+            modifier = if (tab == 0) Modifier.padding(bottom = padding.calculateBottomPadding()) else Modifier.padding(padding)
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(if (tab == 0) 0.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (error != null) {
@@ -202,123 +202,29 @@ fun PagesScreen(
                 }
                 val list = pages
                 val current = list?.firstOrNull { it.pageId == selectedId } ?: list?.firstOrNull()
-                if (tab == 0) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(listOf(Color(0xFF0A66FF), Color(0xFF00A0FF))),
-                                RoundedCornerShape(20.dp)
-                            )
-                            .padding(16.dp)
-                    ) {
-                        val prenom = auth.currentUser?.displayName?.substringBefore(" ").orEmpty()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Bonjour $prenom".trim(), color = Color.White, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { scope.launch { auth.signOut() } }) {
-                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Se déconnecter", tint = Color.White)
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            current?.let { PageIcon(it.picture, it.name) }
-                        Box {
-                            TextButton(onClick = { menuOpen = true }, enabled = current != null && !saving) {
-                                Text(
-                                    (current?.name ?: "Aucune Page") + "  ▾",
-                                    color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.W800
-                                )
-                            }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                list.orEmpty().forEach { p ->
-                                    DropdownMenuItem(
-                                        text = { Text(p.name) },
-                                        leadingIcon = { PageIcon(p.picture, p.name) },
-                                        onClick = { selectedId = p.pageId; menuOpen = false; botError = null }
-                                    )
-                                }
-                            }
-                        }
-                        }
-                    }
-                }
-                if (current != null) {
-                    item {
-                        MpCard {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                    Text(
-                                        if (current.botEnabled) "Le bot répond" else "Le bot est en pause",
-                                        fontWeight = FontWeight.W700
-                                    )
-                                    Text(
-                                        if (current.botEnabled) "My Page agit sur cette Page." else "My Page n'envoie rien sur cette Page.",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = current.botEnabled,
-                                    colors = SwitchDefaults.colors(
-                                        uncheckedThumbColor = Color.White,
-                                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        uncheckedBorderColor = MaterialTheme.colorScheme.surfaceVariant
-                                    ),
-                                    enabled = !saving,
-                                    onCheckedChange = { on -> if (on) toEnable = current else setBot(current, false) }
-                                )
-                            }
-                        }
-                        botError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                }
-                if (current != null) {
-                    item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            listOf(
-                                Triple(stats?.replies, "Réponses aujourd'hui", 3),
-                                Triple(stats?.aTraiter, "À traiter", 1),
-                                Triple(stats?.posts?.size, "Posts à venir", 2)
-                            ).forEach { (valeur, nom, cible) ->
-                                MpCard(onClick = { tab = cible }, modifier = Modifier.weight(1f)) {
-                                    Column(Modifier.padding(12.dp)) {
-                                        Text(valeur?.toString() ?: "–", fontSize = 24.sp, fontWeight = FontWeight.W800)
-                                        Text(nom, fontSize = 12.sp, lineHeight = 15.sp, minLines = 2)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        MpCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Prochaines publications", fontWeight = FontWeight.W700)
-                                val posts = stats?.posts
-                                if (posts == null) Text("Chargement impossible ou en cours.")
-                                else if (posts.isEmpty()) Text("Aucune publication prévue.")
-                                posts?.take(2)?.forEach { p ->
-                                    Column {
-                                        Text(
-                                            java.text.SimpleDateFormat("EEE d MMM, HH:mm", java.util.Locale.FRANCE).format(java.util.Date(p.publishAt * 1000)),
-                                            color = MaterialTheme.colorScheme.primary, fontSize = 13.sp
-                                        )
-                                        Text(p.message, maxLines = 2)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                if (tab == 0 && pages != null) item {
+                    AccueilScreen(
+                        prenom = auth.currentUser?.displayName?.substringBefore(" ").orEmpty(),
+                        pages = list.orEmpty(), current = current, stats = stats,
+                        saving = saving, botError = botError,
+                        onSelect = { selectedId = it; botError = null },
+                        onBot = { on -> current?.let { if (on) toEnable = it else setBot(it, false) } },
+                        onTab = { tab = it },
+                        onConnect = { showConnect = true }
+                    )
                 }
                 if (tab in 1..3) {
                     item { Text(onglets[tab].first + " : bientôt disponible.") }
                 }
-                if (tab == 4 || (tab == 0 && list?.isEmpty() == true))
+                if (tab == 4)
                 item {
                     Button(onClick = { showConnect = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Connecter une Page")
+                    }
+                }
+                if (tab == 4) item {
+                    TextButton(onClick = { scope.launch { auth.signOut() } }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Se déconnecter")
                     }
                 }
                 if (tab == 4) item {

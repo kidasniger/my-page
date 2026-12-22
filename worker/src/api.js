@@ -183,7 +183,12 @@ async function getStats(db, uid, id, now) {
     .prepare("SELECT replies, messages FROM stats_daily WHERE uid = ?1 AND page_id = ?2 AND day = ?3")
     .bind(uid, id, day)
     .first();
-  return json({ replies: (row?.replies || 0) + (row?.messages || 0) });
+  const page = await db
+    .prepare("SELECT paused_until FROM pages WHERE page_id = ?1 AND uid = ?2")
+    .bind(id, uid)
+    .first();
+  const paused = page?.paused_until > now ? page.paused_until : 0;
+  return json({ replies: (row?.replies || 0) + (row?.messages || 0), paused_until: paused });
 }
 
 const ROUTES = [

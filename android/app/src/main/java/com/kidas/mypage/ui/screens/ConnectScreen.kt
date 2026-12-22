@@ -30,14 +30,14 @@ import kotlinx.coroutines.withContext
 
 // Photo de la Page, ou son initiale si elle manque.
 @Composable
-fun PageIcon(url: String, name: String) {
+fun PageIcon(url: String, name: String, size: androidx.compose.ui.unit.Dp = 44.dp, shape: androidx.compose.ui.graphics.Shape = CircleShape) {
     val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, url) {
         value = withContext(Dispatchers.IO) {
             runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
         }
     }
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+        Modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
         val photo = image

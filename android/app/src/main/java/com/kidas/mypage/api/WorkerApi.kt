@@ -69,20 +69,20 @@ class WorkerApi(private val auth: AuthRepository) {
         }
     }
 
-    data class Post(val message: String, val publishAt: Long)
-    data class Accueil(val replies: Int, val aTraiter: Int, val posts: List<Post>)
+    data class Post(val message: String, val publishAt: Long, val ia: Boolean)
+    data class Accueil(val replies: Int, val aTraiter: Int, val posts: List<Post>, val pausedUntil: Long)
 
     suspend fun accueil(pageId: String): Accueil {
-        val replies = get("/pages/$pageId/stats").getInt("replies")
+        val stats = get("/pages/$pageId/stats")
         val todo = get("/a-traiter").getJSONArray("items")
         val aTraiter = (0 until todo.length()).count { todo.getJSONObject(it).optString("page_id") == pageId }
         val all = get("/posts").getJSONArray("posts")
         val now = System.currentTimeMillis() / 1000
         val posts = (0 until all.length()).map { all.getJSONObject(it) }
             .filter { it.optString("page_id") == pageId && it.optString("status") == "pending" && it.optLong("publish_at") > now }
-            .map { Post(it.optString("message"), it.optLong("publish_at")) }
+            .map { Post(it.optString("message"), it.optLong("publish_at"), it.optString("source") == "ai") }
             .sortedBy { it.publishAt }
-        return Accueil(replies, aTraiter, posts)
+        return Accueil(stats.getInt("replies"), aTraiter, posts, stats.optLong("paused_until"))
     }
 
     // GET /pages/connect -> { url: "https://..." } ; a ouvrir dans le navigateur.

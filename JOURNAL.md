@@ -348,6 +348,10 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - A noter : /pages/<id>/stats compte le jour en UTC (decalage d'1 h avec le Niger).
 - Suite : ecran A traiter (s7, s11), puis Publications (s8, s12, s13), Reponses (s9, s14, s15), Reglages (s10, s16 a s18), pages legales et erreurs (s19 a s22).
 
+### 2026-12-22 - Base visuelle et Accueil complet
+- Fait : couleurs, cartes et barre du bas (9f2123f) ; Accueil selon l'ecran 6 ; /pages/<id>/stats renvoie paused_until (test stats.test.js). Pas de migration.
+- Provisoire : la cloche affiche un message (pas de notifications) ; "Nouvelle publication" et "Ajouter une regle" ouvrent les onglets ; deconnexion deplacee dans Reglages.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)
