@@ -20,7 +20,14 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import com.kidas.mypage.ui.components.BarreDuBas
+import com.kidas.mypage.ui.components.MpCard
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -148,31 +155,24 @@ fun PagesScreen(
     var tab by rememberSaveable { mutableStateOf(0) }
     var stats by remember { mutableStateOf<WorkerApi.Accueil?>(null) }
     val currentId = (pages?.firstOrNull { it.pageId == selectedId } ?: pages?.firstOrNull())?.pageId
+    var aTraiter by remember(currentId) { mutableStateOf(0) }
     LaunchedEffect(currentId, tab, pages) {
         stats = null
-        if (tab == 0 && currentId != null) stats = runCatching { api.accueil(currentId) }.getOrNull()
+        if (tab == 0 && currentId != null) {
+            stats = runCatching { api.accueil(currentId) }.getOrNull()
+            stats?.let { aTraiter = it.aTraiter }
+        }
     }
     val onglets = listOf(
-        "Accueil" to Icons.Default.Home,
-        "À traiter" to Icons.Default.Inbox,
-        "Publications" to Icons.Default.CalendarMonth,
-        "Réponses" to Icons.Default.Forum,
-        "Réglages" to Icons.Default.Settings
+        "Accueil" to Icons.Outlined.Home,
+        "À traiter" to Icons.Outlined.Inbox,
+        "Publications" to Icons.Outlined.Description,
+        "Réponses" to Icons.Outlined.ChatBubbleOutline,
+        "Réglages" to Icons.Outlined.Settings
     )
 
     Scaffold(
-        bottomBar = {
-            NavigationBar {
-                onglets.forEachIndexed { i, (nom, icone) ->
-                    NavigationBarItem(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        icon = { Icon(icone, contentDescription = null) },
-                        label = { Text(nom, fontSize = 11.sp, maxLines = 1) }
-                    )
-                }
-            }
-        }
+        bottomBar = { BarreDuBas(onglets, tab, aTraiter) { tab = it } }
     ) { padding ->
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -244,7 +244,7 @@ fun PagesScreen(
                 }
                 if (current != null) {
                     item {
-                        Card {
+                        MpCard {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -261,6 +261,11 @@ fun PagesScreen(
                                 }
                                 Switch(
                                     checked = current.botEnabled,
+                                    colors = SwitchDefaults.colors(
+                                        uncheckedThumbColor = Color.White,
+                                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        uncheckedBorderColor = MaterialTheme.colorScheme.surfaceVariant
+                                    ),
                                     enabled = !saving,
                                     onCheckedChange = { on -> if (on) toEnable = current else setBot(current, false) }
                                 )
@@ -277,7 +282,7 @@ fun PagesScreen(
                                 Triple(stats?.aTraiter, "À traiter", 1),
                                 Triple(stats?.posts?.size, "Posts à venir", 2)
                             ).forEach { (valeur, nom, cible) ->
-                                Card(onClick = { tab = cible }, modifier = Modifier.weight(1f)) {
+                                MpCard(onClick = { tab = cible }, modifier = Modifier.weight(1f)) {
                                     Column(Modifier.padding(12.dp)) {
                                         Text(valeur?.toString() ?: "–", fontSize = 24.sp, fontWeight = FontWeight.W800)
                                         Text(nom, fontSize = 12.sp, lineHeight = 15.sp, minLines = 2)
@@ -287,7 +292,7 @@ fun PagesScreen(
                         }
                     }
                     item {
-                        Card(Modifier.fillMaxWidth()) {
+                        MpCard(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Prochaines publications", fontWeight = FontWeight.W700)
                                 val posts = stats?.posts
@@ -332,7 +337,7 @@ private fun UpdateCard(
     state: UpdateCheckState,
     onCheckUpdates: () -> Unit
 ) {
-    Card {
+    MpCard {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.SystemUpdate, contentDescription = null)
