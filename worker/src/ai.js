@@ -314,5 +314,5 @@ export async function generateText(fetchFn, env, { system, user, maxTokens = 800
     temperature,
     thinking: { type: "disabled" },
   });
-  return callZai(fetchFn, env, body, sleep);
+  return callZai(fetchFn, env, body, sleep, opts.timeoutMs || 0);
 }

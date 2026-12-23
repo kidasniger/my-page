@@ -362,6 +362,12 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Ajout hors maquette : les posts en echec ou manques sont affiches dans Programmees avec une etiquette rouge.
 - Manque : nombre de "J'aime" des posts publies (non enregistre par le serveur) ; ecrans 12 et 13 a faire.
 
+### 2026-12-23 - Route "aide de l'IA" pour la nouvelle publication (serveur)
+- Fait : `worker/src/aide.js`, route `POST /posts/aide` (jeton Firebase ; `page_id`, `texte` facultatif) qui renvoie `{texte}` sans rien enregistrer ni publier. Memes controles que les posts IA, signature et hashtags de la Page ajoutes. Erreurs : no_context (400), page (404), refus (422), ia (503). Tests `test/aide.test.js`.
+- A savoir pour l'ecran 12 : jusqu'a 3 essais de 20 s, l'appli doit attendre au moins 70 s. Pas de limite du nombre de demandes par utilisateur.
+- A prouver en reel : la route avec un vrai jeton (depuis l'appli).
+- Suite : ecran 12 dans l'appli.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

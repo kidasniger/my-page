@@ -7,6 +7,7 @@ import { handlePrivacy } from "./privacy.js";
 import { handleReviewList } from "./queue.js";
 import { handlePostCreate, handlePostsList, handlePostCancel, handlePostApprove, publishDue } from "./posts.js";
 import { planPosts } from "./aiposts.js";
+import { handlePostAide } from "./aide.js";
 import { handleAppApi } from "./api.js";
 
 const enc = new TextEncoder();
@@ -119,6 +120,9 @@ export default {
       if (url.pathname === "/posts") {
         if (request.method === "GET") return await handlePostsList(request, env, deps);
         if (request.method === "POST") return await handlePostCreate(request, env, deps);
+      }
+      if (url.pathname === "/posts/aide" && request.method === "POST") {
+        return await handlePostAide(request, env, deps);
       }
       const approve = /^\/posts\/(\d+)\/approve$/.exec(url.pathname);
       if (approve && request.method === "POST") {
