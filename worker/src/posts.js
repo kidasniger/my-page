@@ -79,6 +79,48 @@ export async function handlePostCancel(request, env, deps, idText) {
   return json({ ok: true });
 }
 
+// Modifie le texte et l'heure d'un post en attente ou d'un brouillon.
+export async function handlePostUpdate(request, env, deps, idText) {
+  const uid = await authUid(request, deps);
+  if (!uid) return json({ error: "unauthorized" }, 401);
+  const id = Number(idText);
+  if (!Number.isInteger(id) || id < 1) return json({ error: "id" }, 400);
+  let body = null;
+  try {
+    body = await request.json();
+  } catch {}
+  const message = String((body && body.message) || "").trim();
+  const at = Number(body && body.publish_at);
+  const now = nowSec(deps);
+  if (message.length < 1 || message.length > MAX_LEN) return json({ error: "message" }, 400);
+  if (!Number.isInteger(at) || at < now - 60 || at > now + MAX_AHEAD_S) return json({ error: "publish_at" }, 400);
+  const db = env["my-page-db"];
+  const post = await db
+    .prepare("SELECT page_id, publish_at, status, source FROM scheduled_posts WHERE id = ?1 AND uid = ?2")
+    .bind(id, uid)
+    .first();
+  if (!post || (post.status !== "pending" && post.status !== "draft")) return json({ error: "not_found_or_not_pending" }, 404);
+  // Un brouillon doit rester a venir, sinon le Cron le passe en "missed".
+  if (post.status === "draft" && at <= now) return json({ error: "publish_at" }, 400);
+  // La condition sur le statut empeche de modifier un post que le Cron vient de reserver.
+  const r = await db
+    .prepare("UPDATE scheduled_posts SET message = ?3, publish_at = ?4 WHERE id = ?1 AND uid = ?2 AND status IN ('pending', 'draft')")
+    .bind(id, uid, message, at)
+    .run();
+  if (!r.meta || r.meta.changes === 0) return json({ error: "not_found_or_not_pending" }, 404);
+  // Post de l'IA deplace : une trace annulee garde l'ancien creneau occupe, sinon l'IA le remplirait a nouveau.
+  if (post.source === "ai" && Number(post.publish_at) !== at) {
+    await db
+      .prepare(
+        "INSERT INTO scheduled_posts (uid, page_id, message, publish_at, status, source, created_at) " +
+          "VALUES (?1, ?2, ?3, ?4, 'cancelled', 'ai', ?5)"
+      )
+      .bind(uid, post.page_id, message, post.publish_at, now)
+      .run();
+  }
+  return json({ ok: true });
+}
+
 // Valide un brouillon ecrit par l'IA (mode draft) : il passe en attente et sera publie a l'heure prevue.
 export async function handlePostApprove(request, env, deps, idText) {
   const uid = await authUid(request, deps);

@@ -5,7 +5,7 @@ import { processWebhook } from "./bot.js";
 import { pollPages } from "./poll.js";
 import { handlePrivacy } from "./privacy.js";
 import { handleReviewList } from "./queue.js";
-import { handlePostCreate, handlePostsList, handlePostCancel, handlePostApprove, publishDue } from "./posts.js";
+import { handlePostCreate, handlePostsList, handlePostCancel, handlePostApprove, handlePostUpdate, publishDue } from "./posts.js";
 import { planPosts } from "./aiposts.js";
 import { handlePostAide } from "./aide.js";
 import { handleAppApi } from "./api.js";
@@ -127,6 +127,9 @@ export default {
       const approve = /^\/posts\/(\d+)\/approve$/.exec(url.pathname);
       if (approve && request.method === "POST") {
         return await handlePostApprove(request, env, deps, approve[1]);
+      }
+      if (url.pathname.startsWith("/posts/") && request.method === "PATCH") {
+        return await handlePostUpdate(request, env, deps, url.pathname.slice(7));
       }
       if (url.pathname.startsWith("/posts/") && request.method === "DELETE") {
         return await handlePostCancel(request, env, deps, url.pathname.slice(7));

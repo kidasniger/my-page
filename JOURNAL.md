@@ -374,6 +374,12 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Non compile avant le push (pas de SDK) : GitHub Actions le prouve. A prouver sur le telephone.
 - Suite : ecran 13 (detail d'un brouillon, route de modification a ajouter).
 
+### 2026-12-23 - Modifier un post programme (serveur)
+- Rectificatif ecran 12 : l'APK a ensuite ete compilee et testee sur le telephone (aide IA et "Programmer" OK ; "Publier" reel non teste).
+- Fait : route `PATCH /posts/<id>` (jeton Firebase ; `message`, `publish_at`) pour un post en attente ou un brouillon. Post IA deplace : une ligne annulee garde l'ancien creneau. Tests `test/modifier.test.js`. Pas de migration.
+- Demande du proprietaire : dans "Programmees", glisser un post pour Annuler ou Modifier (hors maquette).
+- Suite : ce glissement dans l'appli.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)
