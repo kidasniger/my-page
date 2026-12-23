@@ -60,7 +60,8 @@ private fun quand(s: Long): String {
 fun PublicationsScreen(
     api: WorkerApi, pageId: String, reload: Boolean,
     onglet: Int, onOnglet: (Int) -> Unit,
-    onModifier: (WorkerApi.Publication) -> Unit
+    onModifier: (WorkerApi.Publication) -> Unit,
+    onBrouillon: (WorkerApi.Publication) -> Unit
 ) {
     val context = LocalContext.current
     fun dire(t: String) = Toast.makeText(context, t, Toast.LENGTH_SHORT).show()
@@ -169,7 +170,7 @@ fun PublicationsScreen(
                     Icons.Outlined.Edit, "Aucun brouillon", "Demande à l'IA d'écrire un post, ou crée-le toi-même."
                 )
                 brouillons.forEach { p ->
-                    MpCard(Modifier.fillMaxWidth(), onClick = { dire("L'écran Brouillon arrive bientôt.") }) {
+                    MpCard(Modifier.fillMaxWidth(), onClick = { onBrouillon(p) }) {
                         Column(Modifier.padding(16.dp)) {
                             Row {
                                 Icon(Icons.Outlined.AutoAwesome, null, Modifier.padding(top = 3.dp).size(18.dp), tint = c.primary)
@@ -283,7 +284,7 @@ private fun Action(nom: String, icone: ImageVector, fond: Color, onClick: () -> 
 }
 
 @Composable
-private fun BoutonFeuille(texte: String, fond: Color, encre: Color, actif: Boolean, onClick: () -> Unit) {
+internal fun BoutonFeuille(texte: String, fond: Color, encre: Color, actif: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(16.dp)).background(fond)
             .clickable(enabled = actif, onClick = onClick),
@@ -308,7 +309,7 @@ private fun Pastille(t: String, fond: Color, encre: Color) {
 }
 
 @Composable
-private fun Auteur(ia: Boolean) {
+internal fun Auteur(ia: Boolean) {
     val c = MaterialTheme.colorScheme
     if (ia) Pastille("Écrit par l'IA", c.primaryContainer, c.primary)
     else Pastille("Écrit par moi", c.surfaceVariant, c.onSurfaceVariant)

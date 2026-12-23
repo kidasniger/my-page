@@ -152,6 +152,15 @@ class WorkerApi(private val auth: AuthRepository) {
         }
     }
 
+    suspend fun validerPost(id: Int) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$BASE/posts/$id/approve")
+            .header("Authorization", "Bearer ${auth.idToken()}")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("erreur ${response.code}")
+        }
+    }
+
     // Texte propose par l'IA. L'IA peut prendre jusqu'a une minute. Le message de l'erreur est son code.
     suspend fun aidePost(pageId: String, texte: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put("page_id", pageId).put("texte", texte)

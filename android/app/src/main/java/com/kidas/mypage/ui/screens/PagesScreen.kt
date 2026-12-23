@@ -178,9 +178,21 @@ fun PagesScreen(
     var nouveau by rememberSaveable { mutableStateOf(false) }
     val pageChoisie = pages?.firstOrNull { it.pageId == currentId }
     var aModifier by remember { mutableStateOf<WorkerApi.Publication?>(null) }
+    var brouillon by remember { mutableStateOf<WorkerApi.Publication?>(null) }
     val modif = aModifier
     if (modif != null && pageChoisie != null) {
-        NouvellePublicationScreen(api, pageChoisie, onBack = { aModifier = null }, onDone = { aModifier = null }, post = modif)
+        NouvellePublicationScreen(
+            api, pageChoisie, onBack = { aModifier = null },
+            onDone = { aModifier = null; brouillon = null }, post = modif
+        )
+        return
+    }
+    val vu = brouillon
+    if (vu != null && pageChoisie != null) {
+        BrouillonScreen(
+            api, pageChoisie, vu, onBack = { brouillon = null }, onModifier = { aModifier = vu },
+            onValide = { brouillon = null; pubTab = 0 }, onAnnule = { brouillon = null }
+        )
         return
     }
     if (nouveau && pageChoisie != null) {
@@ -244,7 +256,7 @@ fun PagesScreen(
                     ATraiterScreen(api, currentId, refreshing, onCount = { aTraiter = it }, onOpen = { detail = it })
                 }
                 if (tab == 2 && currentId != null) item {
-                    PublicationsScreen(api, currentId, refreshing, pubTab, onOnglet = { pubTab = it }, onModifier = { aModifier = it })
+                    PublicationsScreen(api, currentId, refreshing, pubTab, onOnglet = { pubTab = it }, onModifier = { aModifier = it }, onBrouillon = { brouillon = it })
                 }
                 if (tab == 3) {
                     item { Text(onglets[tab].first + " : bientôt disponible.") }

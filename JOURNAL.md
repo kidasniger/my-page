@@ -386,6 +386,13 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Non compile avant le push (pas de SDK) : GitHub Actions le prouve. A tester sur le telephone.
 - Suite : ecran 13 (detail d'un brouillon).
 
+### 2026-12-23 - Detail d'un brouillon (ecran 13)
+- Glisser pour modifier ou annuler (commit 3a2e42b) : teste sur le telephone, fonctionne.
+- Fait : `BrouillonScreen.kt` (Valider, Modifier, Annuler le brouillon). Pas de changement serveur.
+- Ecart avec la maquette, accepte par le proprietaire : texte complet dans la carte, sans pastilles de hashtags ni signature a part. Message different si le bot est en pause.
+- Non compile avant le push (pas de SDK) : GitHub Actions le prouve. A tester sur le telephone.
+- Suite : ecrans 9, 14 et 15.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

@@ -38,7 +38,7 @@ private val NIGER: TimeZone = TimeZone.getTimeZone("Africa/Niamey")
 
 private fun calendrier(s: Long): Calendar = Calendar.getInstance(NIGER).apply { timeInMillis = s * 1000 }
 
-private fun affiche(m: String, s: Long): String =
+internal fun affiche(m: String, s: Long): String =
     SimpleDateFormat(m, Locale.FRANCE).apply { timeZone = NIGER }.format(Date(s * 1000))
 
 // Creneau propose : le prochain 19:00.
@@ -118,12 +118,12 @@ fun NouvellePublicationScreen(
             if (post != null) {
                 try {
                     api.modifierPost(post.id, message, quand)
-                    dire("Publication modifiée")
+                    dire(if (post.statut == "draft") "Brouillon modifié" else "Publication modifiée")
                     onDone()
                 } catch (e: Exception) {
                     dire(
                         if (e.message == "erreur 404") "Ce post est déjà parti ou annulé."
-                        else "Non confirmé. Regarde dans Programmées avant de réessayer."
+                        else "Non confirmé. Vérifie la liste avant de réessayer."
                     )
                     envoi = false
                 }
@@ -152,7 +152,12 @@ fun NouvellePublicationScreen(
                 Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.primaryContainer).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Retour", tint = c.primary) }
-            Text(if (post != null) "Modifier la publication" else "Nouvelle publication", Modifier.padding(start = 8.dp), fontSize = 19.sp, fontWeight = FontWeight.W800, maxLines = 1)
+            Text(
+                when {
+                    post == null -> "Nouvelle publication"
+                    post.statut == "draft" -> "Modifier le brouillon"
+                    else -> "Modifier la publication"
+                }, Modifier.padding(start = 8.dp), fontSize = 19.sp, fontWeight = FontWeight.W800, maxLines = 1)
         }
 
         Column(
@@ -280,7 +285,7 @@ private fun Alerte(texte: String) {
 
 // .btn-pri (degrade) et .btn-ghost de la maquette.
 @Composable
-private fun Bouton(texte: String, icone: ImageVector?, principal: Boolean, actif: Boolean, charge: Boolean, onClick: () -> Unit) {
+internal fun Bouton(texte: String, icone: ImageVector?, principal: Boolean, actif: Boolean, charge: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val encre = if (principal) Color.White else c.primary
     val fond = if (principal) Brush.linearGradient(listOf(Color(0xFF0A66FF), Color(0xFF00A0FF)))
