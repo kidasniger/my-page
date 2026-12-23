@@ -45,6 +45,7 @@ fun AccueilScreen(
     onSelect: (String) -> Unit,
     onBot: (Boolean) -> Unit,
     onTab: (Int) -> Unit,
+    onNouveau: () -> Unit,
     onConnect: () -> Unit
 ) {
     val context = LocalContext.current
@@ -188,7 +189,7 @@ fun AccueilScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Raccourci(Icons.Outlined.Add, "Nouvelle publication", Modifier.weight(1f)) { onTab(2) }
+                Raccourci(Icons.Outlined.Add, "Nouvelle publication", Modifier.weight(1f)) { onNouveau() }
                 Raccourci(Icons.Outlined.Sell, "Ajouter une règle", Modifier.weight(1f)) { onTab(3) }
             }
         }

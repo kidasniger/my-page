@@ -368,6 +368,12 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - A prouver en reel : la route avec un vrai jeton (depuis l'appli).
 - Suite : ecran 12 dans l'appli.
 
+### 2026-12-23 - Nouvelle publication (ecran 12)
+- Fait : `NouvellePublicationScreen.kt`, ouverte par le bouton + et par le raccourci de l'Accueil ; publier maintenant ou programmer (heure du Niger), aide de l'IA, apercu, alertes bot en pause et Page ralentie.
+- Ecarts avec la maquette : texte "Le post part environ une minute apres" ; apres "Publier" on arrive dans Programmees ; choix de date et heure Android ; apercu en attente sans animation.
+- Non compile avant le push (pas de SDK) : GitHub Actions le prouve. A prouver sur le telephone.
+- Suite : ecran 13 (detail d'un brouillon, route de modification a ajouter).
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

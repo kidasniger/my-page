@@ -123,6 +123,33 @@ class WorkerApi(private val auth: AuthRepository) {
         }
     }
 
+    // Ecran 12 : creer un post (publish_at en secondes).
+    suspend fun creerPost(pageId: String, message: String, publishAt: Long) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("page_id", pageId).put("message", message).put("publish_at", publishAt)
+            .toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url("$BASE/posts")
+            .header("Authorization", "Bearer ${auth.idToken()}").post(body).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("erreur ${response.code}")
+        }
+    }
+
+    // Texte propose par l'IA. L'IA peut prendre jusqu'a une minute. Le message de l'erreur est son code.
+    suspend fun aidePost(pageId: String, texte: String): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("page_id", pageId).put("texte", texte)
+            .toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url("$BASE/posts/aide")
+            .header("Authorization", "Bearer ${auth.idToken()}").post(body).build()
+        client.newBuilder().readTimeout(80, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
+            val o = JSONObject(response.body?.string().orEmpty())
+            if (!response.isSuccessful) throw IOException(o.optString("error"))
+            o.getString("texte")
+        }
+    }
+
+    // Fin de la pause demandee par Facebook (0 = aucune).
+    suspend fun pauseFacebook(pageId: String): Long = get("/pages/$pageId/stats").optLong("paused_until")
+
     // GET /pages/connect -> { url: "https://..." } ; a ouvrir dans le navigateur.
     suspend fun connectUrl(): String = get("/pages/connect?choix=1").getString("url")
 

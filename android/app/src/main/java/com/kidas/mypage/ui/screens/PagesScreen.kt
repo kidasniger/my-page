@@ -175,6 +175,12 @@ fun PagesScreen(
 
     var pubTab by rememberSaveable { mutableStateOf(0) }
     var detail by remember { mutableStateOf<WorkerApi.Item?>(null) }
+    var nouveau by rememberSaveable { mutableStateOf(false) }
+    val pageChoisie = pages?.firstOrNull { it.pageId == currentId }
+    if (nouveau && pageChoisie != null) {
+        NouvellePublicationScreen(api, pageChoisie, onBack = { nouveau = false }, onDone = { nouveau = false; tab = 2; pubTab = 0 })
+        return
+    }
     detail?.let { item ->
         DetailScreen(api, item) { detail = null }
         return
@@ -184,7 +190,7 @@ fun PagesScreen(
         bottomBar = { BarreDuBas(onglets, tab, aTraiter) { tab = it } },
         floatingActionButton = {
             if (tab == 2 && currentId != null) BoutonNouveau {
-                Toast.makeText(context, "L'écran Nouvelle publication arrive bientôt.", Toast.LENGTH_SHORT).show()
+                nouveau = true
             }
         }
     ) { padding ->
@@ -224,6 +230,7 @@ fun PagesScreen(
                         onSelect = { selectedId = it; botError = null },
                         onBot = { on -> current?.let { if (on) toEnable = it else setBot(it, false) } },
                         onTab = { tab = it },
+                        onNouveau = { nouveau = true },
                         onConnect = { showConnect = true }
                     )
                 }
