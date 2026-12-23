@@ -380,6 +380,12 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Demande du proprietaire : dans "Programmees", glisser un post pour Annuler ou Modifier (hors maquette).
 - Suite : ce glissement dans l'appli.
 
+### 2026-12-23 - Glisser pour modifier ou annuler (Programmees)
+- Route de modification deployee (commit f22c217, version f2c77f91).
+- Fait : dans "Programmees", glisser un post en attente vers la gauche : "Modifier" (ecran de publication pre-rempli) et "Annuler" (confirmation). Demande du proprietaire, hors maquette.
+- Non compile avant le push (pas de SDK) : GitHub Actions le prouve. A tester sur le telephone.
+- Suite : ecran 13 (detail d'un brouillon).
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

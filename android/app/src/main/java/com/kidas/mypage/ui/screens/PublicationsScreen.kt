@@ -1,6 +1,10 @@
 package com.kidas.mypage.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -16,6 +20,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +33,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private fun format(m: String, s: Long) = SimpleDateFormat(m, Locale.FRANCE).format(Date(s * 1000))
 
@@ -47,18 +55,25 @@ private fun quand(s: Long): String {
 }
 
 // Ecran 8 de la maquette.
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PublicationsScreen(
     api: WorkerApi, pageId: String, reload: Boolean,
-    onglet: Int, onOnglet: (Int) -> Unit
+    onglet: Int, onOnglet: (Int) -> Unit,
+    onModifier: (WorkerApi.Publication) -> Unit
 ) {
     val context = LocalContext.current
     fun dire(t: String) = Toast.makeText(context, t, Toast.LENGTH_SHORT).show()
     var posts by remember(pageId) { mutableStateOf<List<WorkerApi.Publication>?>(null) }
     var erreur by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var ouverte by remember { mutableStateOf<Int?>(null) }
+    var aAnnuler by remember { mutableStateOf<WorkerApi.Publication?>(null) }
+    var envoi by remember { mutableStateOf(false) }
+    var essai by remember { mutableStateOf(0) }
 
-    LaunchedEffect(pageId, reload) {
+    LaunchedEffect(pageId, reload, essai) {
         try {
             posts = api.publications().filter { it.pageId == pageId }
             erreur = false
@@ -108,8 +123,21 @@ fun PublicationsScreen(
                 )
                 (prevues + ratees).forEach { p ->
                     val ratee = p.statut == "error" || p.statut == "missed"
-                    MpCard(Modifier.fillMaxWidth(), onClick = {
-                        dire(if (ratee) "Ce post n'a pas été publié." else "Publication déjà programmée — elle partira à l'heure prévue")
+                    key(p.id) { Glissable(
+                        actif = p.statut == "pending",
+                        ouverte = ouverte == p.id,
+                        onOuvrir = { o -> if (o) ouverte = p.id else if (ouverte == p.id) ouverte = null },
+                        onModifier = { ouverte = null; onModifier(p) },
+                        onAnnuler = { aAnnuler = p }
+                    ) { MpCard(Modifier.fillMaxWidth(), onClick = {
+                        if (ouverte == p.id) ouverte = null
+                        else dire(
+                            when (p.statut) {
+                                "pending" -> "Glisse vers la gauche pour modifier ou annuler."
+                                "publishing" -> "Publication en cours."
+                                else -> "Ce post n'a pas été publié."
+                            }
+                        )
                     }) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -132,7 +160,7 @@ fun PublicationsScreen(
                             }
                             Chevron()
                         }
-                    }
+                    } } }
                 }
             }
             1 -> {
@@ -178,6 +206,89 @@ fun PublicationsScreen(
             }
         }
     }
+
+    // Confirmation, dans le style de la fenetre "Annuler ce brouillon ?" de la maquette.
+    aAnnuler?.let { p ->
+        ModalBottomSheet(onDismissRequest = { aAnnuler = null }, containerColor = c.surface) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 26.dp)) {
+                Text("Annuler cette publication ?", fontSize = 18.sp, fontWeight = FontWeight.W800)
+                Text("Elle ne sera pas publiée. Cette action est définitive.",
+                    Modifier.padding(top = 4.dp, bottom = 14.dp), fontSize = 14.sp, lineHeight = 21.sp, color = c.onSurfaceVariant)
+                BoutonFeuille("Annuler la publication", c.error, Color.White, !envoi) {
+                    scope.launch {
+                        envoi = true
+                        try {
+                            api.annulerPost(p.id)
+                            dire("Publication annulée")
+                        } catch (e: Exception) {
+                            dire("Annulation non confirmée. Vérifie la liste.")
+                        }
+                        envoi = false
+                        aAnnuler = null
+                        ouverte = null
+                        essai++
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                BoutonFeuille("La garder", c.primaryContainer, c.primary, !envoi) { aAnnuler = null }
+            }
+        }
+    }
+}
+
+// Le post glisse vers la gauche et decouvre "Modifier" et "Annuler".
+@Composable
+private fun Glissable(
+    actif: Boolean, ouverte: Boolean, onOuvrir: (Boolean) -> Unit,
+    onModifier: () -> Unit, onAnnuler: () -> Unit, carte: @Composable () -> Unit
+) {
+    val c = MaterialTheme.colorScheme
+    val largeur = with(LocalDensity.current) { 168.dp.toPx() }
+    var x by remember { mutableStateOf(0f) }
+    LaunchedEffect(ouverte, actif) {
+        animate(x, if (ouverte && actif) -largeur else 0f) { v, _ -> x = v }
+    }
+    Box(Modifier.fillMaxWidth()) {
+        if (x < 0f) Row(
+            Modifier.matchParentSize().clip(RoundedCornerShape(20.dp)),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Action("Modifier", Icons.Outlined.Edit, c.primary, onModifier)
+            Action("Annuler", Icons.Outlined.Close, c.error, onAnnuler)
+        }
+        Box(
+            Modifier.offset { IntOffset(x.roundToInt(), 0) }.draggable(
+                orientation = Orientation.Horizontal,
+                enabled = actif,
+                state = rememberDraggableState { d -> x = (x + d).coerceIn(-largeur, 0f) },
+                onDragStopped = {
+                    val o = x < -largeur / 2
+                    onOuvrir(o)
+                    animate(x, if (o) -largeur else 0f) { v, _ -> x = v }
+                }
+            )
+        ) { carte() }
+    }
+}
+
+@Composable
+private fun Action(nom: String, icone: ImageVector, fond: Color, onClick: () -> Unit) {
+    Column(
+        Modifier.width(84.dp).fillMaxHeight().background(fond).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icone, null, Modifier.size(20.dp), tint = Color.White)
+        Text(nom, Modifier.padding(top = 4.dp), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.W700, maxLines = 1)
+    }
+}
+
+@Composable
+private fun BoutonFeuille(texte: String, fond: Color, encre: Color, actif: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(16.dp)).background(fond)
+            .clickable(enabled = actif, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Text(texte, color = encre, fontSize = 16.sp, fontWeight = FontWeight.W700) }
 }
 
 @Composable

@@ -134,6 +134,24 @@ class WorkerApi(private val auth: AuthRepository) {
         }
     }
 
+    suspend fun annulerPost(id: Int) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$BASE/posts/$id")
+            .header("Authorization", "Bearer ${auth.idToken()}").delete().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("erreur ${response.code}")
+        }
+    }
+
+    suspend fun modifierPost(id: Int, message: String, publishAt: Long) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("message", message).put("publish_at", publishAt)
+            .toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url("$BASE/posts/$id")
+            .header("Authorization", "Bearer ${auth.idToken()}").patch(body).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("erreur ${response.code}")
+        }
+    }
+
     // Texte propose par l'IA. L'IA peut prendre jusqu'a une minute. Le message de l'erreur est son code.
     suspend fun aidePost(pageId: String, texte: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put("page_id", pageId).put("texte", texte)

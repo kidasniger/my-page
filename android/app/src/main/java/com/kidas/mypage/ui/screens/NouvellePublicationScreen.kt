@@ -51,15 +51,18 @@ private fun prochain19h(): Long {
 
 // Ecran 12 de la maquette.
 @Composable
-fun NouvellePublicationScreen(api: WorkerApi, page: WorkerApi.Page, onBack: () -> Unit, onDone: () -> Unit) {
+fun NouvellePublicationScreen(
+    api: WorkerApi, page: WorkerApi.Page, onBack: () -> Unit, onDone: () -> Unit,
+    post: WorkerApi.Publication? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val c = MaterialTheme.colorScheme
     fun dire(t: String) = Toast.makeText(context, t, Toast.LENGTH_LONG).show()
 
-    var texte by rememberSaveable { mutableStateOf("") }
-    var programmer by rememberSaveable { mutableStateOf(false) }
-    var quand by rememberSaveable { mutableStateOf(prochain19h()) }
+    var texte by rememberSaveable { mutableStateOf(post?.message ?: "") }
+    var programmer by rememberSaveable { mutableStateOf(post != null) }
+    var quand by rememberSaveable { mutableStateOf(post?.publishAt ?: prochain19h()) }
     var ecrit by remember { mutableStateOf(false) }
     var envoi by remember { mutableStateOf(false) }
     var pause by remember { mutableStateOf(0L) }
@@ -112,6 +115,20 @@ fun NouvellePublicationScreen(api: WorkerApi, page: WorkerApi.Page, onBack: () -
         if (programmer && quand <= maintenant) return dire("Choisis une heure à venir.")
         scope.launch {
             envoi = true
+            if (post != null) {
+                try {
+                    api.modifierPost(post.id, message, quand)
+                    dire("Publication modifiée")
+                    onDone()
+                } catch (e: Exception) {
+                    dire(
+                        if (e.message == "erreur 404") "Ce post est déjà parti ou annulé."
+                        else "Non confirmé. Regarde dans Programmées avant de réessayer."
+                    )
+                    envoi = false
+                }
+                return@launch
+            }
             try {
                 api.creerPost(page.pageId, message, if (programmer) quand else maintenant)
                 dire(
@@ -135,7 +152,7 @@ fun NouvellePublicationScreen(api: WorkerApi, page: WorkerApi.Page, onBack: () -
                 Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.primaryContainer).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Retour", tint = c.primary) }
-            Text("Nouvelle publication", Modifier.padding(start = 8.dp), fontSize = 19.sp, fontWeight = FontWeight.W800, maxLines = 1)
+            Text(if (post != null) "Modifier la publication" else "Nouvelle publication", Modifier.padding(start = 8.dp), fontSize = 19.sp, fontWeight = FontWeight.W800, maxLines = 1)
         }
 
         Column(
@@ -160,7 +177,7 @@ fun NouvellePublicationScreen(api: WorkerApi, page: WorkerApi.Page, onBack: () -
                     fontSize = 13.sp, color = c.onSurfaceVariant, textAlign = TextAlign.End)
             }
 
-            Row(
+            if (post == null) Row(
                 Modifier.fillMaxWidth().background(c.primaryContainer, RoundedCornerShape(14.dp)).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -226,7 +243,7 @@ fun NouvellePublicationScreen(api: WorkerApi, page: WorkerApi.Page, onBack: () -
             }
 
             Bouton(
-                if (programmer) "Programmer" else "Publier", null,
+                if (post != null) "Enregistrer" else if (programmer) "Programmer" else "Publier", null,
                 principal = true, actif = !ecrit && !envoi, charge = envoi
             ) { enregistrer() }
         }
