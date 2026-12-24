@@ -3,6 +3,7 @@ package com.kidas.mypage.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -149,12 +150,21 @@ fun PagesScreen(
 
     LaunchedEffect(Unit) { load() }
 
+    var tab by rememberSaveable { mutableStateOf(0) }
+    // Onglets deja visites, un chiffre par onglet ; vide des qu'on revient a l'Accueil.
+    var historique by rememberSaveable { mutableStateOf("") }
+    fun aller(i: Int) {
+        if (i != tab) {
+            historique = if (i == 0) "" else (historique + tab).takeLast(10)
+            tab = i
+        }
+    }
+
     if (showConnect) {
         ConnectScreen(api) { showConnect = false; load() }
         return
     }
 
-    var tab by rememberSaveable { mutableStateOf(0) }
     var stats by remember { mutableStateOf<WorkerApi.Accueil?>(null) }
     val currentId = (pages?.firstOrNull { it.pageId == selectedId } ?: pages?.firstOrNull())?.pageId
     var aTraiter by remember(currentId) { mutableStateOf(0) }
@@ -202,7 +212,7 @@ fun PagesScreen(
         return
     }
     if (nouveau && pageChoisie != null) {
-        NouvellePublicationScreen(api, pageChoisie, onBack = { nouveau = false }, onDone = { nouveau = false; tab = 2; pubTab = 0 })
+        NouvellePublicationScreen(api, pageChoisie, onBack = { nouveau = false }, onDone = { nouveau = false; aller(2); pubTab = 0 })
         return
     }
     detail?.let { item ->
@@ -210,8 +220,13 @@ fun PagesScreen(
         return
     }
 
+    BackHandler(enabled = historique.isNotEmpty()) {
+        tab = historique.last().digitToInt()
+        historique = historique.dropLast(1)
+    }
+
     Scaffold(
-        bottomBar = { BarreDuBas(onglets, tab, aTraiter) { tab = it } },
+        bottomBar = { BarreDuBas(onglets, tab, aTraiter) { aller(it) } },
         floatingActionButton = {
             if (tab == 2 && currentId != null) BoutonNouveau {
                 nouveau = true
@@ -253,7 +268,7 @@ fun PagesScreen(
                         saving = saving, botError = botError,
                         onSelect = { selectedId = it; botError = null },
                         onBot = { on -> current?.let { if (on) toEnable = it else setBot(it, false) } },
-                        onTab = { tab = it },
+                        onTab = { aller(it) },
                         onNouveau = { nouveau = true },
                         onConnect = { showConnect = true }
                     )

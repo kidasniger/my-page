@@ -419,6 +419,13 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Non compile avant le push (pas de SDK). A tester sur le telephone.
 - Suite : ecran 16.
 
+### 2026-12-24 - Bouton Retour
+- Ecran Reglages (commit 9b389f5) : teste sur le telephone, fonctionne.
+- Demande du proprietaire : le Retour ne doit pas ramener a l'Accueil.
+- Fait : Retour revient a l'onglet precedent ; apres "Mes Pages" ou "Connecter une Page", on reste sur l'onglet d'origine. Depuis l'Accueil, Retour quitte l'appli.
+- Non compile avant le push (pas de SDK). A tester sur le telephone.
+- Suite : ecran 16.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)
