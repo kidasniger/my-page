@@ -177,6 +177,12 @@ fun PagesScreen(
     var detail by remember { mutableStateOf<WorkerApi.Item?>(null) }
     var nouveau by rememberSaveable { mutableStateOf(false) }
     val pageChoisie = pages?.firstOrNull { it.pageId == currentId }
+    var regle by remember { mutableStateOf<WorkerApi.Regle?>(null) }
+    val enCours = regle
+    if (enCours != null && pageChoisie != null) {
+        RegleScreen(api, pageChoisie.pageId, enCours) { regle = null }
+        return
+    }
     var aModifier by remember { mutableStateOf<WorkerApi.Publication?>(null) }
     var brouillon by remember { mutableStateOf<WorkerApi.Publication?>(null) }
     val modif = aModifier
@@ -258,8 +264,8 @@ fun PagesScreen(
                 if (tab == 2 && currentId != null) item {
                     PublicationsScreen(api, currentId, refreshing, pubTab, onOnglet = { pubTab = it }, onModifier = { aModifier = it }, onBrouillon = { brouillon = it })
                 }
-                if (tab == 3) {
-                    item { Text(onglets[tab].first + " : bientôt disponible.") }
+                if (tab == 3 && currentId != null) item {
+                    ReponsesScreen(api, currentId, refreshing) { regle = it }
                 }
                 if (tab == 4)
                 item {

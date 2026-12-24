@@ -161,6 +161,51 @@ class WorkerApi(private val auth: AuthRepository) {
         }
     }
 
+    // Regles par mot-cle. id = 0 : regle pas encore creee.
+    data class Regle(
+        val id: Int = 0, val motCle: String = "", val reponse: String = "",
+        val active: Boolean = true, val publication: Boolean = false
+    )
+
+    suspend fun regles(pageId: String): List<Regle> {
+        val a = get("/pages/$pageId/rules").getJSONArray("rules")
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Regle(o.getInt("id"), o.optString("keyword"), o.optString("reply"),
+                o.optInt("active") == 1, !o.isNull("post_id") && o.optString("post_id").isNotEmpty())
+        }
+    }
+
+    private suspend fun envoyer(chemin: String, methode: String, corps: JSONObject?) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$BASE$chemin")
+            .header("Authorization", "Bearer ${auth.idToken()}")
+            .method(methode, corps?.toString()?.toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("erreur ${response.code}")
+        }
+    }
+
+    suspend fun enregistrerRegle(pageId: String, r: Regle) {
+        val corps = JSONObject().put("keyword", r.motCle).put("reply", r.reponse).put("active", r.active)
+        if (r.id == 0) envoyer("/pages/$pageId/rules", "POST", corps)
+        else envoyer("/rules/${r.id}", "PATCH", corps)
+    }
+
+    suspend fun activerRegle(id: Int, active: Boolean) =
+        envoyer("/rules/$id", "PATCH", JSONObject().put("active", active))
+
+    suspend fun supprimerRegle(id: Int) = envoyer("/rules/$id", "DELETE", null)
+
+    // Etiquette de la carte "Posts ecrits par l'IA".
+    suspend fun modePostsIA(pageId: String): String {
+        val p = get("/pages/$pageId/settings").getJSONObject("page")
+        return when {
+            p.optInt("ai_posts") != 1 -> "Désactivé"
+            p.optString("ai_posts_mode") == "draft" -> "Brouillons"
+            else -> "Automatique"
+        }
+    }
+
     // Texte propose par l'IA. L'IA peut prendre jusqu'a une minute. Le message de l'erreur est son code.
     suspend fun aidePost(pageId: String, texte: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put("page_id", pageId).put("texte", texte)

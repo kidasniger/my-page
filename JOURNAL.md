@@ -393,6 +393,13 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Non compile avant le push (pas de SDK) : GitHub Actions le prouve. A tester sur le telephone.
 - Suite : ecrans 9, 14 et 15.
 
+### 2026-12-24 - Reponses et Regle (ecrans 9 et 14)
+- Ecran Brouillon (ecran 13) : teste sur le telephone, fonctionne.
+- Fait : `ReponsesScreens.kt` : liste des regles, ajout, modification, activation, suppression. Pas de changement serveur.
+- Ecarts provisoires acceptes : "Une publication" affiche "bientot" (ecran 15) ; les cartes de l'IA affichent "bientot" (ecrans 16 et 17).
+- Non compile avant le push (pas de SDK) : GitHub Actions le prouve. A tester sur le telephone.
+- Suite : ecran 15 (choix d'une publication).
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

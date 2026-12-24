@@ -316,7 +316,7 @@ internal fun Auteur(ia: Boolean) {
 }
 
 @Composable
-private fun Vide(icone: ImageVector, titre: String, texte: String) {
+internal fun Vide(icone: ImageVector, titre: String, texte: String) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(92.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
