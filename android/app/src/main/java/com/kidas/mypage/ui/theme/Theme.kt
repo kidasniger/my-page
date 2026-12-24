@@ -5,11 +5,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 // Couleurs de la maquette (variables CSS).
 val MyPageBlue = Color(0xFF0A66FF)
 val MyPageSuccess = Color(0xFF16A34A)
+
+// Change et memorise le choix "Mode sombre" (fourni par MainActivity).
+val LocalChangerSombre = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 @Composable
 fun MyPageTheme(

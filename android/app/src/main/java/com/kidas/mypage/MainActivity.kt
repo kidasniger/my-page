@@ -1,6 +1,13 @@
 package com.kidas.mypage
 
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import com.kidas.mypage.ui.theme.LocalChangerSombre
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,13 +42,38 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val prefs = getSharedPreferences("reglages", MODE_PRIVATE)
         setContent {
-            MyPageTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    Intro { Root() }
+            // Sans choix enregistre, l'appli suit le telephone.
+            val systeme = isSystemInDarkTheme()
+            var choix by remember {
+                mutableStateOf(if (prefs.contains("sombre")) prefs.getBoolean("sombre", false) else null)
+            }
+            val sombre = choix ?: systeme
+            // Ainsi isSystemInDarkTheme() suit aussi le choix, dans tous les ecrans.
+            val config = Configuration(LocalConfiguration.current).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    if (sombre) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            }
+            DisposableEffect(sombre) {
+                val barres = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { sombre }
+                enableEdgeToEdge(statusBarStyle = barres, navigationBarStyle = barres)
+                onDispose { }
+            }
+            CompositionLocalProvider(
+                LocalConfiguration provides config,
+                LocalChangerSombre provides { v: Boolean ->
+                    prefs.edit().putBoolean("sombre", v).apply()
+                    choix = v
+                }
+            ) {
+                MyPageTheme(darkTheme = sombre) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        Intro { Root() }
+                    }
                 }
             }
         }

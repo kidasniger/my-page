@@ -412,6 +412,13 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Non compile avant le push (pas de SDK). Lecture reelle de Facebook a tester.
 - Suite : ecran 10.
 
+### 2026-12-24 - Reglages (ecran 10)
+- Ecran 15 (commit 809f227) : teste sur le telephone, fonctionne.
+- Fait : `ReglagesScreen.kt` (compte, Page active, Mes Pages, mode sombre memorise, deconnexion avec confirmation). Carte "Mise a jour" conservee en dessous (hors maquette). Pas de changement serveur.
+- Ecarts : Notifications grisee "Bientot" ; Confidentialite, Aide, Supprimer "bientot" ; "Mes Pages" ouvre la connexion (ecran 18 a faire) ; "Page active" ouvre la feuille "Changer de Page".
+- Non compile avant le push (pas de SDK). A tester sur le telephone.
+- Suite : ecran 16.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

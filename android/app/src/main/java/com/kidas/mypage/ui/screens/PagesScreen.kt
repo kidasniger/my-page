@@ -267,16 +267,16 @@ fun PagesScreen(
                 if (tab == 3 && currentId != null) item {
                     ReponsesScreen(api, currentId, refreshing) { regle = it }
                 }
-                if (tab == 4)
-                item {
-                    Button(onClick = { showConnect = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Connecter une Page")
-                    }
-                }
                 if (tab == 4) item {
-                    TextButton(onClick = { scope.launch { auth.signOut() } }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Se déconnecter")
-                    }
+                    ReglagesScreen(
+                        nom = auth.currentUser?.displayName.orEmpty(),
+                        email = auth.currentUser?.email.orEmpty(),
+                        pages = list.orEmpty(), current = current,
+                        version = updateManager.getCurrentVersionName(),
+                        onSelect = { selectedId = it; botError = null },
+                        onPages = { showConnect = true },
+                        onDeconnexion = { scope.launch { auth.signOut() } }
+                    )
                 }
                 if (tab == 4) item {
                     UpdateCard(updateManager, updateCheckState, onCheckUpdates)
