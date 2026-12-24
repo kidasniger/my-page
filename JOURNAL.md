@@ -400,6 +400,11 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Non compile avant le push (pas de SDK) : GitHub Actions le prouve. A tester sur le telephone.
 - Suite : ecran 15 (choix d'une publication).
 
+### 2026-12-24 - Publications de la Page (ecran 15, serveur)
+- Ecrans 9 et 14 (commit 49faab0) : testes sur le telephone, fonctionnent.
+- Fait : route `GET /fb-posts?page_id=` (10 dernieres publications, une lecture Facebook par appel, pause quota respectee) ; `PATCH /rules/<id>` accepte `post_id`. Tests `test/fbposts.test.js`. Pas de migration. Non teste sur le vrai Facebook.
+- Suite : la feuille "Choisir une publication" dans l'appli.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)

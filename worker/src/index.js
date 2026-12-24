@@ -9,6 +9,7 @@ import { handlePostCreate, handlePostsList, handlePostCancel, handlePostApprove,
 import { planPosts } from "./aiposts.js";
 import { handlePostAide } from "./aide.js";
 import { handleAppApi } from "./api.js";
+import { handleFbPosts } from "./fbposts.js";
 
 const enc = new TextEncoder();
 
@@ -116,6 +117,10 @@ export default {
 
       const api = await handleAppApi(request, env, deps);
       if (api) return api;
+
+      if (url.pathname === "/fb-posts" && request.method === "GET") {
+        return await handleFbPosts(request, env, deps);
+      }
 
       if (url.pathname === "/posts") {
         if (request.method === "GET") return await handlePostsList(request, env, deps);

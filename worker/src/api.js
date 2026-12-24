@@ -161,8 +161,24 @@ async function createRule(request, db, uid, pageId) {
 async function patchRule(request, db, uid, id) {
   const body = await readBody(request);
   if (!body) return json({ error: "body" }, 400);
-  const { values, error } = validate(body, RULE);
-  if (error) return json({ error }, 400);
+  // post_id : null = toute la Page, sinon une publication de la Page de la regle.
+  const { post_id: postId, ...rest } = body;
+  const portee = Object.hasOwn(body, "post_id");
+  let values = {};
+  if (!portee || Object.keys(rest).length) {
+    const v = validate(rest, RULE);
+    if (v.error) return json({ error: v.error }, 400);
+    values = v.values;
+  }
+  if (portee) {
+    if (postId !== null) {
+      if (typeof postId !== "string" || !/^\d+_\d+$/.test(postId)) return json({ error: "post_id" }, 400);
+      const rule = await db.prepare("SELECT page_id FROM rules WHERE id = ?1 AND uid = ?2").bind(id, uid).first();
+      if (!rule) return json({ error: "not_found" }, 404);
+      if (!postId.startsWith(rule.page_id + "_")) return json({ error: "post_id" }, 400);
+    }
+    values.post_id = postId;
+  }
   const keys = Object.keys(values);
   const set = keys.map((k, i) => `${k} = ?${i + 3}`).join(", ");
   const r = await db
