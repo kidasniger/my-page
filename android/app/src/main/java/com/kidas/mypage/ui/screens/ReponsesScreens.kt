@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -123,14 +124,39 @@ fun RegleScreen(api: WorkerApi, pageId: String, regle: WorkerApi.Regle, onBack: 
     var active by rememberSaveable { mutableStateOf(regle.active) }
     var envoi by remember { mutableStateOf(false) }
     var confirmer by remember { mutableStateOf(false) }
+    var portee by rememberSaveable { mutableStateOf(regle.publication) }
+    var postId by rememberSaveable { mutableStateOf(regle.postId) }
+    var postTitre by rememberSaveable { mutableStateOf<String?>(null) }
+    var choisir by remember { mutableStateOf(false) }
+    var posts by remember { mutableStateOf<List<WorkerApi.PostPage>?>(null) }
+    var selection by remember { mutableStateOf<WorkerApi.PostPage?>(null) }
+    var echec by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
+
+    // Facebook n'est lu que lorsque la liste est ouverte, une seule fois par ecran.
+    LaunchedEffect(choisir) {
+        if (choisir && posts == null) {
+            echec = false
+            try {
+                val liste = api.publicationsPage(pageId)
+                posts = liste
+                selection = liste.firstOrNull { it.id == postId }
+            } catch (e: Exception) {
+                echec = true
+            }
+        }
+    }
 
     fun enregistrer() {
         if (motCle.isBlank() || reponse.isBlank()) return dire("Écris un mot-clé et une réponse")
+        if (portee && postId == null) return dire("Choisis une publication")
         scope.launch {
             envoi = true
             try {
-                api.enregistrerRegle(pageId, regle.copy(motCle = motCle.trim(), reponse = reponse.trim(), active = active))
+                api.enregistrerRegle(pageId, regle.copy(
+                    motCle = motCle.trim(), reponse = reponse.trim(), active = active,
+                    postId = if (portee) postId else null
+                ))
                 dire("Règle enregistrée")
                 onBack()
             } catch (e: Exception) {
@@ -173,14 +199,11 @@ fun RegleScreen(api: WorkerApi, pageId: String, regle: WorkerApi.Regle, onBack: 
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     listOf("Toute la Page", "Une publication").forEachIndexed { i, nom ->
-                        val actif = regle.publication == (i == 1)
+                        val actif = portee == (i == 1)
                         Box(
                             Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(11.dp))
                                 .background(if (actif) c.surface else Color.Transparent)
-                                .clickable(enabled = !actif) {
-                                    dire(if (regle.publication) "La portée ne peut pas encore être changée."
-                                         else "« Une publication » arrive bientôt.")
-                                },
+                                .clickable(enabled = !actif && !envoi) { portee = i == 1 },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(nom, fontSize = 14.5.sp, fontWeight = FontWeight.W700, maxLines = 1,
@@ -189,6 +212,11 @@ fun RegleScreen(api: WorkerApi, pageId: String, regle: WorkerApi.Regle, onBack: 
                     }
                 }
             }
+            if (portee) CarteLien(
+                Icons.Outlined.Description, "Publication concernée",
+                postTitre ?: if (postId == null) "Choisir une publication" else "Publication déjà choisie",
+                null
+            ) { if (!envoi) choisir = true }
             MpCard(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -212,6 +240,58 @@ fun RegleScreen(api: WorkerApi, pageId: String, regle: WorkerApi.Regle, onBack: 
                 ) {
                     Icon(Icons.Outlined.Delete, null, Modifier.padding(end = 9.dp).size(18.dp), tint = c.error)
                     Text("Supprimer", color = c.error, fontSize = 16.sp, fontWeight = FontWeight.W700)
+                }
+            }
+        }
+    }
+
+    // Ecran 15 de la maquette.
+    if (choisir) ModalBottomSheet(
+        onDismissRequest = { choisir = false }, containerColor = c.surface,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 26.dp)) {
+            Text("Choisir une publication", fontSize = 18.sp, fontWeight = FontWeight.W800)
+            Text("La règle ne répondra que sous cette publication.",
+                Modifier.padding(top = 4.dp, bottom = 8.dp), fontSize = 14.sp, color = c.onSurfaceVariant)
+            val liste = posts
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                if (echec) Text("Liste indisponible. Réessaie plus tard.", Modifier.padding(vertical = 14.dp), color = c.error)
+                else if (liste == null) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                else if (liste.isEmpty()) Text("Aucune publication sur cette Page.", Modifier.padding(vertical = 14.dp))
+                else liste.forEach { p ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { selection = p }.heightIn(min = 60.dp).padding(vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(44.dp).background(
+                                Brush.linearGradient(listOf(Color(0xFF0A66FF), Color(0xFF00A0FF))), RoundedCornerShape(12.dp)
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Outlined.Image, null, Modifier.size(18.dp), tint = Color.White) }
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(titrePost(p), fontSize = 15.sp, fontWeight = FontWeight.W700,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(affiche("d MMM", p.cree) + " à " + affiche("HH:mm", p.cree),
+                                fontSize = 13.5.sp, color = c.onSurfaceVariant)
+                        }
+                        RadioButton(selected = selection?.id == p.id, onClick = { selection = p })
+                    }
+                    HorizontalDivider(color = c.outlineVariant)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            BoutonFeuille("Choisir", c.primary, Color.White, true) {
+                val s = selection
+                if (s == null) dire("Choisis une publication")
+                else {
+                    postId = s.id
+                    postTitre = titrePost(s)
+                    choisir = false
+                    dire("Publication choisie")
                 }
             }
         }
@@ -241,6 +321,9 @@ fun RegleScreen(api: WorkerApi, pageId: String, regle: WorkerApi.Regle, onBack: 
         }
     }
 }
+
+private fun titrePost(p: WorkerApi.PostPage) =
+    p.message.trim().lineSequence().first().ifEmpty { "Publication sans texte" }
 
 @Composable
 private fun Section(t: String) {

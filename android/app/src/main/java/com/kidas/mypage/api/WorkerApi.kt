@@ -164,15 +164,29 @@ class WorkerApi(private val auth: AuthRepository) {
     // Regles par mot-cle. id = 0 : regle pas encore creee.
     data class Regle(
         val id: Int = 0, val motCle: String = "", val reponse: String = "",
-        val active: Boolean = true, val publication: Boolean = false
-    )
+        val active: Boolean = true, val postId: String? = null
+    ) {
+        val publication get() = postId != null
+    }
+
+    data class PostPage(val id: String, val message: String, val cree: Long)
+
+    // Les 10 dernieres publications de la Page (une lecture Facebook).
+    suspend fun publicationsPage(pageId: String): List<PostPage> {
+        val a = get("/fb-posts?page_id=$pageId").getJSONArray("posts")
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            PostPage(o.getString("id"), o.optString("message"), o.optLong("created"))
+        }
+    }
 
     suspend fun regles(pageId: String): List<Regle> {
         val a = get("/pages/$pageId/rules").getJSONArray("rules")
         return (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
             Regle(o.getInt("id"), o.optString("keyword"), o.optString("reply"),
-                o.optInt("active") == 1, !o.isNull("post_id") && o.optString("post_id").isNotEmpty())
+                o.optInt("active") == 1,
+                if (o.isNull("post_id")) null else o.optString("post_id").ifEmpty { null })
         }
     }
 
@@ -187,6 +201,7 @@ class WorkerApi(private val auth: AuthRepository) {
 
     suspend fun enregistrerRegle(pageId: String, r: Regle) {
         val corps = JSONObject().put("keyword", r.motCle).put("reply", r.reponse).put("active", r.active)
+            .put("post_id", r.postId ?: JSONObject.NULL)
         if (r.id == 0) envoyer("/pages/$pageId/rules", "POST", corps)
         else envoyer("/rules/${r.id}", "PATCH", corps)
     }

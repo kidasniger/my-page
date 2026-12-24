@@ -405,6 +405,13 @@ Format de chaque rapport : date, etape, ce qui a ete fait (commandes), resultat,
 - Fait : route `GET /fb-posts?page_id=` (10 dernieres publications, une lecture Facebook par appel, pause quota respectee) ; `PATCH /rules/<id>` accepte `post_id`. Tests `test/fbposts.test.js`. Pas de migration. Non teste sur le vrai Facebook.
 - Suite : la feuille "Choisir une publication" dans l'appli.
 
+### 2026-12-24 - Choisir une publication (ecran 15, appli)
+- Route serveur deployee (commit ef09a9e, version fcc44f21), 174 tests.
+- Fait : dans "Regle", "Une publication" ouvre la liste des 10 dernieres publications ; la portee d'une regle existante peut etre changee.
+- Ecart : une regle deja liee affiche "Publication deja choisie" tant que la liste n'a pas ete ouverte (pas de lecture Facebook en plus).
+- Non compile avant le push (pas de SDK). Lecture reelle de Facebook a tester.
+- Suite : ecran 10.
+
 ---
 
 ## 7. Regle de mise a jour (pour toute IA qui reprend)
